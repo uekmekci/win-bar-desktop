@@ -350,9 +350,10 @@ pub mod sinama {
         t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("7"); assert_eq!(not::yerel(n().an).1, 525, "yazarken değişmez"); t.t(VK_RETURN); assert_eq!(not::yerel(n().an), (g + 1, 420));
         t.tikla("Çarşamba, 30 Aralık"); assert_eq!(not::yerel(n().an), (g + 7, 420)); t.tikla("Her hafta"); assert_eq!(n().tekrar, 2);
         // bugüne alınınca geçmiş saat sonraki çeyreğe kayar; kutuya yazılan geçmiş saat yarındır
+        t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("0000"); t.t(VK_RETURN); // her saat diliminde geçmiş
         t.tikla("Çarşamba, 23 Aralık"); let (bg, dk) = not::yerel(n().an); assert!(bg == g && dk % 15 == 0 && n().an > not::simdi() && n().an <= not::simdi() + 900);
-        t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("01:10"); t.tikla("Aklındakini yaz"); assert_eq!((not::yerel(n().an), n().tekrar), ((g + 1, 70), 2));
-        t.tikla("Sonraki ay"); t.tikla("Cuma, 1 Ocak"); assert_eq!(not::yerel(n().an), (g + 9, 70)); t.tikla("Önceki ay"); assert!(t.var("Çarşamba, 23 Aralık"));
+        t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("00:05"); t.tikla("Aklındakini yaz"); assert_eq!((not::yerel(n().an), n().tekrar), ((g + 1, 5), 2));
+        t.tikla("Sonraki ay"); t.tikla("Cuma, 1 Ocak"); assert_eq!(not::yerel(n().an), (g + 9, 5)); t.tikla("Önceki ay"); assert!(t.var("Çarşamba, 23 Aralık"));
         // ikinci not: yarım kalan saat kutusu yeni nota değil eskisine yazılır
         t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("8"); t.tikla("Yeni not"); t.durul(); assert_eq!(not::yerel(not::liste()[1].an).1, 480); assert_eq!(n().an, 0);
         t.yaz("Alışveriş"); t.t(VK_RETURN); t.yaz("Süt, yumurta, kahve"); t.t(VK_RETURN); t.t(VK_RETURN); t.yaz("Pazardan portakal ve nar. Dönüşte kargoyu da al, şube altıda kapanıyor."); t.tikla("Gün ve saat seç"); t.durul();
