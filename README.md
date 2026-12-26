@@ -52,9 +52,11 @@ You can run the same check on your own PC: `WinBarDesktop.exe --tani` writes the
 - **Window previews** – hover over a running app to see its windows side by side; browser and File Explorer tabs are listed by name.
 - **Launcher** – one box that finds apps, files and Windows settings and does sums. Pinned apps, groups, recent files, and a strip of letters that jumps through the full list. Ctrl+Alt+Space opens it from anywhere.
 - **Control center** – Wi-Fi networks, Bluetooth devices, volume per output and per app, brightness of built-in and external screens, power mode, night light, media.
-- **Desktop** – six clock designs in three sizes, and a weather card with a live sky, hourly values and a 14-day forecast.
+- **Desktop** – six clock designs in three sizes, and a weather card with a live sky, hourly values and a 14-day forecast. Under it, notes with reminders: once, every day or every week.
 
   ![Clock designs](docs/clocks.png)
+
+  ![Notes with reminders](docs/notes.png)
 - **File manager** – tabs, two panes (F6), preview for pictures, text, audio, video and PDF, search by name or content in subfolders, undo and redo, zip, batch rename, network places, a built-in FTP / FTPS client, and the commands of your shell extensions. It can open folders in place of File Explorer (Ayarlar → Sistem, off by default).
 - **Calculator** – made for the keyboard, with history, unit conversion and exact decimals.
 - **Screenshot tool** (PrtScn) – select an area or a window, draw, cover private parts, number the steps, take the text out of the picture, then copy, save or pin it on top of the screen.

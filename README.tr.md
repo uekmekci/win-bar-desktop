@@ -52,9 +52,11 @@ Aynı denetimi kendi bilgisayarında da yapabilirsin: `WinBarDesktop.exe --tani`
 - **Pencere önizlemesi** – açık bir uygulamanın simgesine gelince pencereleri yan yana görünür; tarayıcı ve Dosya Gezgini sekmeleri adlarıyla listelenir.
 - **Başlatıcı** – uygulamaları, dosyaları ve Windows ayarlarını bulan, hesap da yapan tek kutu. Sabitlenenler, gruplar, son dosyalar ve bütün listede harfe atlayan bir şerit. Ctrl+Alt+Boşluk her yerden açar.
 - **Denetim merkezi** – Wi-Fi ağları, Bluetooth aygıtları, çıkış ve uygulama başına ses, dahili ve harici ekranların parlaklığı, güç modu, gece ışığı, medya.
-- **Masaüstü** – üç boyda altı saat tasarımı; canlı göğü, saatlik değerleri ve 14 günlük tahmini olan bir hava kartı.
+- **Masaüstü** – üç boyda altı saat tasarımı; canlı göğü, saatlik değerleri ve 14 günlük tahmini olan bir hava kartı. Kartın altında notlar ve hatırlatıcılar: bir kez, her gün ya da her hafta.
 
   ![Saat tasarımları](docs/clocks.png)
+
+  ![Notlar ve hatırlatıcılar](docs/notes.png)
 - **Dosya yöneticisi** – sekmeler, çift bölme (F6), resim, metin, ses, video ve PDF önizlemesi, alt klasörlerde ada ya da içeriğe göre arama, geri al ve yinele, zip, toplu yeniden adlandırma, ağ yerleri, yerleşik FTP / FTPS istemcisi ve bilgisayarındaki sağ tık eklentilerinin komutları. İstersen klasörler Windows Gezgini yerine bununla açılır (Ayarlar → Sistem, başta kapalı).
 - **Hesap makinesi** – klavye için yapıldı; geçmişi, birim çevirisi ve tam ondalık hesabı var.
 - **Ekran görüntüsü aracı** (PrtScn) – alan ya da pencere seç, üstüne çiz, özel yerleri kapat, adımları numarala, resimdeki yazıyı al; sonra kopyala, kaydet ya da ekrana sabitle.

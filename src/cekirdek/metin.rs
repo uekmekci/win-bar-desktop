@@ -1,4 +1,4 @@
-//! Tek satırlık metin kutusu: imleç, seçim, pano, geri al, kelime atlama, parola gizleme.
+//! Metin kutusu (tek satır) ve metin alanı (çok satır): imleç, seçim, pano, geri al, kelime atlama, parola gizleme.
 use super::{ciz::*, girdi::*, pano, tur::*};
 use windows::Win32::{Graphics::DirectWrite::*, UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::{GetCaretBlinkTime, SPI_GETCARETTIMEOUT, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW}}};
 use windows::core::BOOL;
@@ -15,27 +15,32 @@ pub struct MetinDurum {
     cift_an: f64,
     /// Parola: geri alma geçmişi tutulmaz.
     gizli: bool,
+    /// Çok satırlı alan: Enter ve dikey oklar da onundur; `sutun`, yukarı / aşağı giderken tutulan x.
+    cok: bool, sutun: Option<f32>,
+    /// Son yazılan sınıra takıldı, bir kısmı girmedi.
+    dolu: bool,
 }
 
 /// Metin kutusunun bu karedeki sonucu.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct MetinEtki { pub degisti: bool, pub odakta: bool }
+pub struct MetinEtki { pub degisti: bool, pub odakta: bool, /** yazı sınıra geldi, son yazılanın bir kısmı girmedi */ pub dolu: bool }
 
 impl Girdi {
     fn metin_odakta(&mut self) -> Option<&mut MetinDurum> { let k = self.kare; self.metinler.get_mut(&self.odak).filter(|m| m.son_kare == k) }
     /// Klavye odağı bir metin kutusunda mı?
     pub fn yaziliyor(&self) -> bool { self.metinler.get(&self.odak).is_some_and(|m| m.son_kare == self.kare) }
-    /// Tuş metin kutusuna aitse alır. Enter, Esc, yukarı/aşağı, işlev tuşları görünüme kalır.
+    /// Tuş metin kutusuna aitse alır. Esc, işlev tuşları ve (tek satırda) Enter, yukarı/aşağı görünüme kalır.
     pub(super) fn metne_tus(&mut self, t: u16, ctrl: bool, shift: bool, alt: bool) -> bool {
         let v = VIRTUAL_KEY(t);
         let bizim = !alt && (matches!(v, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_BACK | VK_DELETE) || (v == VK_INSERT && ctrl) || (ctrl && !shift && matches!(v, VK_A | VK_C | VK_X | VK_Z | VK_Y)));
-        if !bizim { return false }
+        let cok = !alt && (v == VK_RETURN && !ctrl || matches!(v, VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT));
+        if !bizim && !(cok && self.metin_odakta().is_some_and(|m| m.cok)) { return false }
         match self.metin_odakta() { Some(m) => { m.tuslar.push((t, ctrl, shift)); true } None => false }
     }
     /// Ctrl+V / Shift+Insert bir metin kutusuna mı basıldı? (Pano arka planda okunur.)
     pub(super) fn yapistirma_mi(&mut self, t: u16, ctrl: bool, shift: bool, alt: bool) -> bool { let v = VIRTUAL_KEY(t); !alt && (ctrl && !shift && v == VK_V || shift && !ctrl && v == VK_INSERT) && self.metin_odakta().is_some() }
-    /// Panodaki yazı tek satıra indirilir; denetim karakterleri (NUL dahil) atılır. Sınırdan uzunu baştan kesilir: megabaytlık pano arayüzde işlenmesin.
-    pub(super) fn metne_yapistir(&mut self, s: &str) { if let Some(m) = self.metin_odakta() { let s = kirp(s, EN_COK); m.yazilan.extend(s.trim_end_matches(['\r', '\n']).replace("\r\n", " ").chars().map(|c| if matches!(c, '\r' | '\n' | '\t') { ' ' } else { c }).filter(|c| !c.is_control())) } }
+    /// Panodaki yazı (çok satırlı alan dışında) tek satıra indirilir; denetim karakterleri (NUL dahil) atılır. Sınırdan uzunu baştan kesilir: megabaytlık pano arayüzde işlenmesin.
+    pub(super) fn metne_yapistir(&mut self, s: &str) { if let Some(m) = self.metin_odakta() { let n = m.en_cok(); m.dolu = s.len() > n; let s = kirp(s, n); if m.cok { return m.yazilan.extend(s.replace("\r\n", "\n").chars().map(|c| if c == '\r' { '\n' } else { c }).filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))) } m.yazilan.extend(s.trim_end_matches(['\r', '\n']).replace("\r\n", " ").chars().map(|c| if matches!(c, '\r' | '\n' | '\t') { ' ' } else { c }).filter(|c| !c.is_control())) } }
     pub(super) fn metne_yazi(&mut self, k: char) -> bool { match self.metin_odakta() { Some(m) => { m.yazilan.push(k); true } None => false } }
     /// Kutudaki yazının tamamını seçili getirir (yeniden adlandırma, adres çubuğu).
     pub fn metin_sec(&mut self, id: u64) { self.metinler.entry(id).or_default().hepsini_sec = true; self.odak = id }
@@ -52,6 +57,8 @@ impl Girdi {
 
 /// Tek satırlık kutunun alabileceği en uzun yazı (bayt): yazı her değişiklikte baştan ölçülür, sınırsız yapıştırma arayüzü dondururdu.
 const EN_COK: usize = 8192;
+/// Çok satırlı alanınki: yaklaşık yirmi sayfa.
+const EN_COK_ALAN: usize = 65_536;
 /// En çok `n` baytlık baş parça (karakter ortasından kesmeden).
 fn kirp(s: &str, n: usize) -> &str { let mut n = n.min(s.len()); while !s.is_char_boundary(n) { n -= 1 } &s[..n] }
 /// Öncekine eklenen işaret: ayrık yazılmış ü'nün noktaları (macOS dosya adları), harekeler, emoji ten rengi ve biçim seçicileri.
@@ -80,6 +87,7 @@ fn kelime(s: &str, mut i: usize, geri: bool) -> usize {
 fn kelime_sonu(s: &str, bas: usize) -> usize { let n = s[bas..].find(|c| !harf(c)).map_or(s.len(), |n| bas + n); if n == bas { sonraki(s, bas) } else { n } }
 
 impl MetinDurum {
+    fn en_cok(&self) -> usize { if self.cok { EN_COK_ALAN } else { EN_COK } }
     fn aralik(&self) -> (usize, usize) { (self.imlec.min(self.uc), self.imlec.max(self.uc)) }
     fn sinirla(&mut self, s: &str) { for i in [&mut self.imlec, &mut self.uc] { *i = (*i).min(s.len()); while !s.is_char_boundary(*i) { *i -= 1 } } }
     fn kaydet(&mut self, s: &str) { if self.gizli { return } if self.gecmis.last().is_none_or(|(g, _)| g != s) { self.gecmis.push((s.to_string(), self.imlec)); if self.gecmis.len() > 100 { self.gecmis.remove(0); } } self.ileri.clear(); }
@@ -89,6 +97,7 @@ impl MetinDurum {
         self.gizli = parola;
         let eski = s.clone();
         for (t, ctrl, shift) in std::mem::take(&mut self.tuslar) {
+            self.dolu = false;
             let v = VIRTUAL_KEY(t);
             let (a, b) = self.aralik();
             let secili = a != b;
@@ -99,19 +108,19 @@ impl MetinDurum {
                 VK_HOME => git(self, 0),
                 VK_END => git(self, s.len()),
                 VK_BACK => { self.kaydet(s); if !secili { self.uc = if ctrl { kelime(s, self.imlec, true) } else { onceki(s, self.imlec) } } self.yerine(s, "") }
-                VK_DELETE if shift && !ctrl => { if secili && !parola { pano::yazi_koy(&s[a..b]); self.kaydet(s); self.yerine(s, "") } }
+                VK_DELETE if shift && !ctrl => { if secili && !parola { panoya(&s[a..b]); self.kaydet(s); self.yerine(s, "") } }
                 VK_DELETE => { self.kaydet(s); if !secili { self.uc = if ctrl { kelime(s, self.imlec, false) } else { sonraki(s, self.imlec) } } self.yerine(s, "") }
                 VK_A => (self.uc, self.imlec) = (0, s.len()),
-                VK_C => if secili && !parola { pano::yazi_koy(&s[a..b]) },
-                VK_INSERT if ctrl => if secili && !parola { pano::yazi_koy(&s[a..b]) },
-                VK_X => if secili && !parola { pano::yazi_koy(&s[a..b]); self.kaydet(s); self.yerine(s, "") },
+                VK_C => if secili && !parola { panoya(&s[a..b]) },
+                VK_INSERT if ctrl => if secili && !parola { panoya(&s[a..b]) },
+                VK_X => if secili && !parola { panoya(&s[a..b]); self.kaydet(s); self.yerine(s, "") },
                 VK_Z => if let Some((g, i)) = self.gecmis.pop() { self.ileri.push((s.clone(), self.imlec)); *s = g; (self.imlec, self.uc) = (i, i) },
                 VK_Y => if let Some((g, i)) = self.ileri.pop() { self.gecmis.push((s.clone(), self.imlec)); *s = g; (self.imlec, self.uc) = (i, i) },
                 _ => {}
             }
             self.sinirla(s);
         }
-        if !self.yazilan.is_empty() { self.kaydet(s); let y = std::mem::take(&mut self.yazilan); let (a, b) = self.aralik(); self.yerine(s, kirp(&y, EN_COK.saturating_sub(s.len() - (b - a)))) }
+        if !self.yazilan.is_empty() { self.kaydet(s); let y = std::mem::take(&mut self.yazilan); let (a, b) = self.aralik(); let sigan = kirp(&y, self.en_cok().saturating_sub(s.len() - (b - a))); self.dolu |= sigan.len() < y.len(); self.yerine(s, sigan) }
         *s != eski
     }
 }
@@ -129,10 +138,106 @@ fn yanip_sonme(gecen: f64, (ara, sure): (f64, f64)) -> (bool, Option<f64>) {
     (gecen % (2.0 * ara) < ara, Some((ara - gecen % ara).min(sure - gecen)))
 }
 
+/// Windows programları satır sonunu \r\n bekler.
+fn panoya(s: &str) { pano::yazi_koy(&s.replace('\n', "\r\n")) }
 fn u16_say(s: &str) -> u32 { s.chars().map(|c| c.len_utf16() as u32).sum() }
 fn bayt(s: &str, u: u32) -> usize { let mut n = 0; for (i, c) in s.char_indices() { if n >= u { return i } n += c.len_utf16() as u32 } s.len() }
 
+/// Ekrandaki (sarılmış) satırlar: ilk bayt, imlecin durabileceği son bayt, üst, yükseklik.
+fn satirlar(l: &IDWriteTextLayout, s: &str) -> Vec<(usize, usize, f32, f32)> {
+    let mut n = 0;
+    let _ = unsafe { l.GetLineMetrics(None, &mut n) };
+    let mut v = vec![DWRITE_LINE_METRICS::default(); n as usize];
+    if unsafe { l.GetLineMetrics(Some(&mut v), &mut n) }.is_err() { return vec![(0, s.len(), 0.0, 1.0)] }
+    let (mut b, mut ust) = (0, 0.0);
+    v.iter().map(|m| {
+        let bas = b;
+        b += bayt(&s[b..], m.length);
+        // sarılan satırın sonundaki boşluktan sonrası alt satırın başıdır: imleç boşluğun önünde kalır
+        let son = if m.newlineLength > 0 { bas + s[bas..b].trim_end_matches(['\r', '\n']).len() } else if b == s.len() { b } else { let t = bas + s[bas..b].trim_end().len(); if t == b { onceki(s, b) } else { t } };
+        let y = ust; ust += m.height;
+        (bas, son, y, m.height)
+    }).collect()
+}
+/// Düzendeki noktanın baytı; satırın sağındaki boşluk o satırın sonudur.
+fn noktadan(l: &IDWriteTextLayout, st: &[(usize, usize, f32, f32)], s: &str, x: f32, y: f32) -> usize {
+    let i = st.iter().rposition(|k| k.2 <= y).unwrap_or(0);
+    let (mut son, mut ic, mut mt) = (BOOL(0), BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+    unsafe { let _ = l.HitTestPoint(x, st[i].2 + st[i].3 / 2.0, &mut son, &mut ic, &mut mt); }
+    bayt(s, mt.textPosition + if son.as_bool() { mt.length } else { 0 }).clamp(st[i].0, st[i].1)
+}
+/// İmlecin düzendeki yeri: x, üst, yükseklik.
+fn imlec_yeri(l: &IDWriteTextLayout, s: &str, b: usize) -> (f32, f32, f32) { let (mut px, mut py, mut mt) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default()); unsafe { let _ = l.HitTestTextPosition(u16_say(&s[..b]), false, &mut px, &mut py, &mut mt); } (px, mt.top, mt.height) }
+
 impl Ciz<'_> {
+    /// Çok satırlı metin alanı: sarar, kaydırır. Zemini çağıran çizer.
+    pub fn metin_alani(&mut self, id: u64, k: Kutu, s: &mut String, ipucu: &str, y: Yz) -> MetinEtki {
+        let e = self.bolge_ayrinti(id, k, Imlec::Yazi, true, ipucu, Rol::Metin);
+        let (kare, zaman, odakta, kay) = (self.gi.kare, self.zaman, self.gi.odakta(id), kimlik((id, "kay")));
+        let mut m = self.gi.metinler.remove(&id).unwrap_or_default();
+        (m.son_kare, m.cok) = (kare, true);
+        m.sinirla(s);
+        if m.hepsini_sec { m.hepsini_sec = false; (m.uc, m.imlec) = (0, s.len()) }
+        let (y2, w) = (Yz { yatay: Hiza::Bas, dikey: Hiza::Bas, sarma: true, ..y }, (k.w - 12.0).max(1.0)); // sağda kaydırma çubuğunun yeri
+        let (tuslar, yazilan) = (std::mem::take(&mut m.tuslar), std::mem::take(&mut m.yazilan));
+        let islem = !tuslar.is_empty() || !yazilan.is_empty();
+        let mut degisti = false;
+        for (t, ctrl, shift) in tuslar {
+            let v = VIRTUAL_KEY(t);
+            let dikey = match v { VK_UP | VK_PRIOR => -1isize, VK_DOWN | VK_NEXT => 1, _ => 0 };
+            if v == VK_RETURN { m.yazilan.push('\n') }
+            else if dikey != 0 || matches!(v, VK_HOME | VK_END) && !ctrl {
+                let Some(l) = duzen(s, y2, w, 100_000.0) else { continue };
+                let st = satirlar(&l, s);
+                let i = st.iter().rposition(|x| x.0 <= m.imlec).unwrap_or(0);
+                m.imlec = match v { VK_HOME => st[i].0, VK_END => st[i].1, _ => {
+                    let x = *m.sutun.get_or_insert_with(|| imlec_yeri(&l, s, m.imlec).0);
+                    let h = i as isize + dikey * if matches!(v, VK_PRIOR | VK_NEXT) { ((k.h / st[i].3) as isize - 1).max(1) } else { 1 };
+                    if h < 0 && i == 0 { 0 } else if h >= st.len() as isize && i + 1 == st.len() { s.len() } else { noktadan(&l, &st, s, x, st[h.clamp(0, st.len() as isize - 1) as usize].2) }
+                } };
+                if dikey == 0 { m.sutun = None }
+                if !shift { m.uc = m.imlec }
+                continue
+            }
+            else { m.tuslar.push((t, ctrl, shift)) }
+            m.sutun = None;
+            degisti |= m.uygula(s, false);
+        }
+        if !yazilan.is_empty() { m.yazilan = yazilan; m.sutun = None; degisti |= m.uygula(s, false) }
+        if islem || e.basti { m.son_etki = zaman }
+        let (yanar, degisir) = if odakta && self.gi.pencere_odakta { yanip_sonme(zaman - m.son_etki, yanip_sonme_ayari()) } else { (false, None) };
+        if let Some(l) = duzen(s, y2, w, 100_000.0) {
+            let st = satirlar(&l, s);
+            let boy = st.last().map_or(0.0, |x| x.2 + x.3);
+            let gorun = |g: &mut Girdi, i: usize| { let x = st[st.iter().rposition(|x| x.0 <= i).unwrap_or(0)]; g.kaydir_getir(kay, x.2, x.3) };
+            if islem { gorun(self.gi, m.imlec) }
+            self.kaydir(kay, k, boy, |c, o| {
+                let once = m.imlec;
+                let (pb, ps) = (s[..m.imlec].rfind('\n').map_or(0, |i| i + 1), s[m.imlec..].find('\n').map_or(s.len(), |i| m.imlec + i)); // tıklanan paragraf
+                if e.cift { let p = &s[pb..ps]; let i = kelime(p, sonraki(p, m.imlec - pb), true); m.cift_an = zaman; m.uc = pb + i; m.imlec = pb + kelime_sonu(p, i) }
+                else if e.basti && m.cift_an != 0.0 && zaman - m.cift_an < 0.5 { (m.cift_an, m.uc, m.imlec) = (0.0, pb, ps) } // üçüncü tık: paragraf
+                else if e.basti { m.imlec = noktadan(&l, &st, s, e.yer.0 - k.x, e.yer.1 - k.y + o); m.uc = m.imlec; m.sutun = None }
+                else if e.surukle.is_some() && let Some(f) = c.fare() { m.imlec = noktadan(&l, &st, s, f.x - k.x, f.y - k.y + o) }
+                let (ix, iy, ih) = imlec_yeri(&l, s, m.imlec);
+                if m.imlec != once && !e.cift && !islem { gorun(c.gi, m.imlec); c.surdur() }
+                let (a, b) = m.aralik();
+                if a != b {
+                    let (bas, uz) = (u16_say(&s[..a]), u16_say(&s[a..b]));
+                    let mut v = vec![DWRITE_HIT_TEST_METRICS::default(); st.len() * 2 + 8]; let mut n = 0;
+                    if unsafe { l.HitTestTextRange(bas, uz, 0.0, 0.0, Some(&mut v), &mut n) }.is_ok() { for q in &v[..n as usize] { c.dolgu(kutu(k.x + q.left, k.y - o + q.top, q.width.max(4.0), q.height), 3.0, Renk { a: if odakta { 0.55 } else { 0.25 }, ..Renk::h(0x3D6FE0) }) } }
+                }
+                if s.is_empty() { c.yazi(k, ipucu, Yz { renk: super::tema::t().soluk, ..y2 }); }
+                // çizici kendi düzenini alır (yukarıdaki kutuda olduğu gibi)
+                else if let Some(l) = duzen(s, y2, w, 100_001.0) { c.duzen_ciz(n(k.x, k.y - o), &l, y.renk) }
+                if odakta { let q = c.disari(kutu(k.x + ix, k.y - o + iy, 1.0, ih)); c.gi.imlec_yeri = Some(q) }
+                if odakta && yanar { c.dolgu(kutu(c.px(k.x + ix), k.y - o + iy + 2.0, c.ince() * 1.5, ih - 4.0), 0.0, y.renk) }
+            });
+        }
+        if let Some(d) = degisir { self.sonra((d * 1000.0) as u32 + 1) }
+        let dolu = m.dolu;
+        self.gi.metinler.insert(id, m);
+        MetinEtki { degisti, odakta, dolu }
+    }
     /// Metin kutusu: yalnız yazıyı, seçimi ve imleci çizer; zemini çağıran çizer. `ipucu` boşken soluk görünür.
     pub fn metin_kutusu(&mut self, id: u64, k: Kutu, s: &mut String, ipucu: &str, y: Yz) -> MetinEtki { self.metin_kutusu_ayrinti(id, k, s, ipucu, y, false) }
     pub fn metin_kutusu_ayrinti(&mut self, id: u64, k: Kutu, s: &mut String, ipucu: &str, y: Yz, parola: bool) -> MetinEtki {
@@ -178,8 +283,8 @@ impl Ciz<'_> {
             });
         }
         if let Some(d) = degisir { self.sonra((d * 1000.0) as u32 + 1) }
-        self.gi.metinler.insert(id, m);
-        MetinEtki { degisti, odakta }
+        let dolu = m.dolu; self.gi.metinler.insert(id, m);
+        MetinEtki { degisti, odakta, dolu }
     }
 }
 
@@ -239,6 +344,40 @@ mod sinama {
         assert!(s.p.girdi(|g| g.metinler[&kimlik(("kutu", 1usize))].gecmis.is_empty()).unwrap(), "parola geçmişte tutuldu");
         assert!(s.durulma().is_some_and(|x| x < 0.5));
         s.kaydet(std::path::Path::new("target/sinama/cekirdek-metin/parola.png"), None);
+    }
+    /// Çok satırlı alan: Enter, sarılan satırlarda dikey oklar ve Home / End, fareyle seçim, pano satır sonları, kaydırma; boşta durulur.
+    #[test] fn alan() {
+        use crate::cekirdek::{Gorunum, sahne::Sahne, sinama_baslat, t};
+        struct S(String);
+        impl Gorunum for S { fn ciz(&mut self, c: &mut Ciz) { c.dolgu(c.alan, 0.0, t().panel); let k = c.alan.ic(12.0); c.dolgu(k, 12.0, t().kart); c.metin_alani(kimlik("alan"), k.ic(10.0), &mut self.0, "Yaz", yz(15.0).sar(22.0).renk(t().yazi)); } }
+        sinama_baslat();
+        let s = Sahne::yeni(S(String::new()), 260.0, 160.0);
+        let (ad, secim) = (|| s.p.ile::<S, _>(|v, _| v.0.clone()).unwrap(), || s.p.girdi(|g| g.metin_secimi(kimlik("alan"))).unwrap());
+        s.tikla("Yaz"); s.yaz("Süt"); s.t(VK_RETURN); s.yaz("Ekmek"); assert_eq!(ad(), "Süt\nEkmek");
+        s.t(VK_UP); s.yaz("!"); assert_eq!(ad(), "Süt!\nEkmek", "kısa satırda sona gelir");
+        s.t(VK_DOWN); s.t(VK_DOWN); assert_eq!(secim().1, ad().len()); s.t(VK_UP); s.t(VK_HOME); assert_eq!(secim().0, 0); s.t(VK_END); assert_eq!(secim().0, "Süt!".len());
+        s.t(VK_RETURN); s.t(VK_RETURN); s.t(VK_BACK); assert_eq!(ad(), "Süt!\n\nEkmek"); s.t(VK_BACK);
+        // sonda boş satır: imleç alt satırdadır
+        s.tus(VK_END, true, false, false); s.t(VK_RETURN); s.t(VK_UP); s.t(VK_HOME); assert_eq!(secim().0, "Süt!\n".len()); s.t(VK_DOWN); assert_eq!(secim().0, ad().len());
+        s.t(VK_BACK); s.tus(VK_A, true, false, false); s.tus(VK_C, true, false, false); assert!(crate::cekirdek::dongu::bekle(2000, || pano::yazi_al().as_deref() == Some("Süt!\r\nEkmek")), "{:?}", pano::yazi_al());
+        s.tus(VK_END, true, false, false); s.p.girdi(|g| g.metne_yapistir("\r\nbir\r\niki\0")); s.p.ciz_kare(); assert_eq!(ad(), "Süt!\nEkmek\nbir\niki");
+        // uzun paragraf sarılır: aşağı ok paragrafın içinde ilerler, End satırın sonunda durur, sonraki satıra taşmaz
+        s.p.ile::<S, _>(|v, _| v.0 = "Pazartesi sabahı erkenden çarşıya uğrayıp fırından ekmek, manavdan elma ve portakal alınacak. ".repeat(4)); s.p.ciz_kare();
+        s.tus(VK_HOME, true, false, false); s.t(VK_END); let bir = secim().0; assert!((8..60).contains(&bir), "{bir}"); s.t(VK_END); assert_eq!(secim().0, bir);
+        s.t(VK_HOME); assert_eq!(secim().0, 0); s.t(VK_DOWN); assert!(secim().0 > bir && secim().0 < 2 * bir + 20, "{:?}", secim());
+        for _ in 0..40 { s.t(VK_DOWN) } assert_eq!(secim().0, ad().len()); s.durul(); assert!(s.p.girdi(|g| g.kaydirma(kimlik((kimlik("alan"), "kay")))).unwrap() > 50.0, "imleç görünür kalır");
+        s.t(VK_PRIOR); assert!(secim().0 < ad().len()); s.tus(VK_HOME, true, false, false); s.durul(); assert_eq!(s.p.girdi(|g| g.kaydirma(kimlik((kimlik("alan"), "kay")))).unwrap(), 0.0);
+        // satırın sağındaki boşluğa tık o satırın sonudur; sürükleme satırları seçer
+        let k = s.bul("Yaz").unwrap(); s.tikla_yer(k.sag_x() - 14.0, k.y + 11.0); assert_eq!(secim().0, bir);
+        s.surukle((k.x + 1.0, k.y + 11.0), (k.x + 60.0, k.y + 60.0)); assert!(secim().0 == 0 && secim().1 > bir); s.kaydet(std::path::Path::new("target/sinama/cekirdek-metin/alan.png"), None);
+        assert!(s.durulma().is_some_and(|x| x < 0.5)); s.zaman_ileri(6000.0); assert_eq!(s.sonraki(), None, "boşta çizim yaptırıyor");
+        s.p.ile::<S, _>(|v, _| v.0 = "a\n".repeat(4000)); s.p.ciz_kare(); s.tus(VK_A, true, false, false); s.t(VK_DELETE); assert_eq!(ad(), "");
+        crate::cekirdek::sahne::firtina(7, 200);
+        // çift tık üst satıra taşmaz; sınırdan uzunu söylenir; yirmi sayfada bile tuş akıcıdır
+        let kur = |m: &str| { let m = m.to_string(); s.p.ile::<S, _>(|v, _| v.0 = m); s.durul() };
+        s.t(VK_HOME); s.tus(VK_HOME, true, false, false); kur("Süt\n\n- Ekmek"); let k = s.bul("Yaz").unwrap(); let secili = || s.p.girdi(|g| g.metin_secimi(kimlik("alan"))).unwrap();
+        s.zaman_ileri(900.0); s.cift_tikla_yer(k.x + 20.0, k.y + 33.0); assert_eq!(secili(), (5, 5)); s.zaman_ileri(900.0); s.cift_tikla_yer(k.x + 1.0, k.y + 55.0); assert_eq!(secili(), (6, 7));
+        kur(&"Uzun bir satır, sığmayıp sarılıyor. ".repeat(1500)); let b = std::time::Instant::now(); for _ in 0..10 { s.yaz("a") } let ms = b.elapsed().as_millis() / 10; println!("uzun notta tuş: {ms} ms"); assert!(ms < 120, "{ms} ms");
     }
     /// Birleşik harf, ten renkli ve çok parçalı emoji, bayrak: ok tuşu ve silme tek vuruşta bütününü geçer.
     #[test] fn birlesik_harfler() {

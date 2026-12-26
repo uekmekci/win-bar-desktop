@@ -19,18 +19,8 @@ pub fn degistir() {
     // masaüstünde çift tıklama alışkanlıktır: ikinci tık yeni açılanı kapatmasın
     if p.tahmin.gorunur() { if dongu::zaman() - ACILDI.get() > 0.5 { kapat(&p.tahmin) } return }
     ACILDI.set(dongu::zaman());
-    let o = p.kart.olcek();
-    let ((kx, ky), (kw, kh), (ex, ey, ew, eh)) = (p.kart.yer(), p.kart.boyut_px(), pencere::ekran(p.kart.hwnd()).1);
-    let px = |v: f32| (v * o).round() as i32;
-    let (w, h, b) = (px(EN).min(ew - px(20.0)), px(BOY).min(eh - px(20.0)), px(10.0));
-    // kartın solunda; sığmazsa altında
-    let (x, y) = if kx - b - w >= ex + b { (kx - b - w, ky) } else { (kx + kw - w, ky + kh + b) };
     p.tahmin.ile::<Tahmin, _>(|v, _| v.sec = 0);
-    let (x, y, g) = (x.clamp(ex + b, (ex + ew - b - w).max(ex + b)), y.clamp(ey + b, (ey + eh - b - h).max(ey + b)), px(super::GOLGE_PAY));
-    p.tahmin.yerlestir(x, y, w, h);
-    p.tahmin_golge.yerlestir(x - g, y - g, w + 2 * g, h + 2 * g);
-    p.tahmin_golge.belir(8.0, 0.0, 180);
-    p.tahmin.belir(8.0, 0.0, 180);
+    super::yanina(&p, &p.tahmin, &p.tahmin_golge, EN, BOY);
 }
 pub fn kapat(p: &Pencere) { if let Some(x) = pencereler() { x.tahmin_golge.kaybol(6.0, 0.0, 130) } p.kaybol(6.0, 0.0, 130) }
 

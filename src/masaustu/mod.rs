@@ -1,16 +1,17 @@
-//! Masaüstü araçları: ufuk saati, hava kartı, 14 günlük tahmin, çalan parça barı.
+//! Masaüstü araçları: ufuk saati, hava kartı, 14 günlük tahmin, notlar ve hatırlatıcılar, çalan parça barı.
 //!
 //! Hepsi tek çizgi, tek ışık dilindedir: saatin rakamları ufuk çizgisinin üstünde durur, güneş (gece ay) arkalarından geçer; kartın
 //! göğü aynı çizgiyle biter; kartın gölgesi güneşten uzağa düşer. Güneş tutulup çekilince bütün masa o saate gider.
-pub mod json; mod kart; mod parca; mod saat; mod sira; mod tahmin; mod veri;
+pub mod json; mod kart; mod not; mod not_panel; mod parca; mod saat; mod sira; mod tahmin; mod veri;
+pub use not::{bosalt as notlari_bosalt, yanit as hatirlatildi, yine as hatirlat_yine};
 pub use veri::{konum_iste, sakli_gok, yer};
 use crate::{ayarlar, cekirdek::*, gok, sistem::{duvar::{self, Duvar}, medya, pencereler::{Masa, OnDurum}}};
-use kart::Kart; use parca::Parca; use saat::{Saat, Tutamak}; use tahmin::Tahmin;
+use kart::Kart; use not_panel::Notlar; use parca::Parca; use saat::{Saat, Tutamak}; use tahmin::Tahmin;
 use std::{cell::{Cell, RefCell}, sync::Arc};
 use windows::Win32::Foundation::HWND;
 
 #[derive(Clone)]
-struct Pencereler { saat: Pencere, tutamak: Pencere, golge: Pencere, kart: Pencere, tahmin: Pencere, tahmin_golge: Pencere, parca: Pencere }
+struct Pencereler { saat: Pencere, tutamak: Pencere, golge: Pencere, kart: Pencere, tahmin: Pencere, tahmin_golge: Pencere, notlar: Pencere, not_golge: Pencere, parca: Pencere }
 thread_local! {
     static P: RefCell<Option<Pencereler>> = const { RefCell::new(None) };
     static DUVAR: RefCell<Option<Arc<Duvar>>> = const { RefCell::new(None) };
@@ -25,6 +26,10 @@ pub fn bizim(h: isize) -> bool { pencereler().is_some_and(|p| [&p.saat, &p.tutam
 fn pencereler() -> Option<Pencereler> { P.with(|p| p.borrow().clone()) }
 /// Masaüstü kaplanmış ya da tam ekran bir pencerenin altında ya da oturum kilitli: hiçbir şey kendiliğinden çizilmez.
 fn ortulu() -> bool { let (d, g) = MASA.get(); dongu::oturum_kilitli() || !g && matches!(d, OnDurum::Kapli | OnDurum::TamEkran) }
+/// Hatırlatıcı kartı şu an görülür mü: ekran kapalıyken, kilitliyken ve tam ekranda bekler.
+fn gorulur() -> bool { let (d, g) = MASA.get(); dongu::ekran_acik() && !dongu::oturum_kilitli() && (g || d != OnDurum::TamEkran) }
+/// Not listesi değişti: karttaki satır yenilensin.
+fn notlar_degisti() { if let Some(p) = pencereler() { p.kart.yenile() } }
 /// Süs hareketi yapılabilir mi: pil tasarrufunda, uzak masaüstünde, örtülüyken ve Windows'un animasyonları kapalıyken yok.
 fn kipirdar(c: &Ciz) -> bool { use windows::Win32::UI::WindowsAndMessaging::*; !c.gi.sakin && ayarlar::al().canli && !dongu::pil_tasarrufu() && !ortulu() && (sinamada() || unsafe { GetSystemMetrics(SM_REMOTESESSION) } == 0) }
 
@@ -32,18 +37,22 @@ fn kipirdar(c: &Ciz) -> bool { use windows::Win32::UI::WindowsAndMessaging::*; !
 pub fn kur() {
     let ac = |a: Ayar| Ayar { yer: Some((0, 0)), ..a };
     let masa = |ad: &str, gecirgen: bool| Ayar { gecirgen, ..ac(Ayar::yeni(Tur::Masaustu, ad, 100.0, 100.0)) };
+    let panel_golgesi = || Pencere::ac(Ayar { gecirgen: true, ..ac(Ayar::yeni(Tur::Katman, "Gölge", 100.0, 100.0)) }, Golge { dx: 0.0, dy: 6.0, alfa: 0.36 });
     let p = || -> windows::core::Result<Pencereler> { Ok(Pencereler {
         saat: Pencere::ac(masa("Saat", true), Saat::default())?, tutamak: Pencere::ac(masa("Güneş", false), Tutamak::default())?, golge: Pencere::ac(masa("Gölge", true), Golge::default())?,
-        kart: Pencere::ac(masa("Hava", false), Kart::default())?, tahmin: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "14 günlük tahmin", 100.0, 100.0)), Tahmin::default())?, tahmin_golge: Pencere::ac(Ayar { gecirgen: true, ..ac(Ayar::yeni(Tur::Katman, "Gölge", 100.0, 100.0)) }, Golge { dx: 0.0, dy: 6.0, alfa: 0.36 })?, parca: Pencere::ac(ac(Ayar::yeni(Tur::Katman, "Çalan parça", 100.0, 100.0)), Parca::default())?,
+        kart: Pencere::ac(masa("Hava", false), Kart::default())?, tahmin: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "14 günlük tahmin", 100.0, 100.0)), Tahmin::default())?, tahmin_golge: panel_golgesi()?,
+        notlar: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "Notlar", 100.0, 100.0)), Notlar::default())?, not_golge: panel_golgesi()?, parca: Pencere::ac(ac(Ayar::yeni(Tur::Katman, "Çalan parça", 100.0, 100.0)), Parca::default())?,
     }) };
-    match p() { Ok(p) => { for x in [&p.saat, &p.tutamak, &p.golge, &p.kart] { sira::bagla(x) } sira::sahiplen(&p.tahmin, &p.tahmin_golge); P.with(|x| *x.borrow_mut() = Some(p)) } Err(h) => return ayar::kaydet_satir("hata.txt", &format!("masaüstü araçları açılamadı: {h}")) }
+    match p() { Ok(p) => { for x in [&p.saat, &p.tutamak, &p.golge, &p.kart] { sira::bagla(x) } sira::sahiplen(&p.tahmin, &p.tahmin_golge); sira::sahiplen(&p.notlar, &p.not_golge); P.with(|x| *x.borrow_mut() = Some(p)) } Err(h) => return ayar::kaydet_satir("hata.txt", &format!("masaüstü araçları açılamadı: {h}")) }
     yerlestir();
     ayarlar::dinle(|_| birazdan(yerlestir));
     duvar::izle(|d| { DUVAR.with(|x| *x.borrow_mut() = Some(d)); murekkep() });
     medya::izle(|m| if let Some(p) = pencereler() { p.parca.ile::<Parca, _>(|v, _| v.kur(m)); parca::denetle() });
     // ekran düzeni art arda değişir: durulunca bir kez yerleş, geç oturan sürücüler için bir kez daha bak
     // Windows'un metin boyutu değişince ekran olayı gelmez, yalnız `Ayar`: pencereler eski boyunda kalıp büyüyen yazıyı kesmesin
-    sistem_dinle(|o| match o { SistemOlay::Ekran | SistemOlay::Uyandi | SistemOlay::GorevCubugu => { if o == SistemOlay::Ekran { if let Some(p) = pencereler() { tahmin::kapat(&p.tahmin) } } yerlesim_iste() } SistemOlay::Ayar => { sonra(300, || if pencereler().is_some_and(|p| p.saat.olcek() != OLCEK.get()) { yerlestir() }); } SistemOlay::Gorunurluk => parca::denetle(), _ => {} });
+    sistem_dinle(|o| if matches!(o, SistemOlay::Uyandi | SistemOlay::Saat | SistemOlay::Gorunurluk) { birazdan(not::bak) });
+    not::oku();
+    sistem_dinle(|o| match o { SistemOlay::Ekran | SistemOlay::Uyandi | SistemOlay::GorevCubugu => { if o == SistemOlay::Ekran { if let Some(p) = pencereler() { tahmin::kapat(&p.tahmin); not_panel::kapat(&p.notlar) } } yerlesim_iste() } SistemOlay::Ayar => { sonra(300, || if pencereler().is_some_and(|p| p.saat.olcek() != OLCEK.get()) { yerlestir() }); } SistemOlay::Gorunurluk => parca::denetle(), _ => {} });
     veri::basla();
 }
 /// Yerleşimi durulunca yeniler (ekran olayları yığınla gelir; bekleyen iş yenilenmez, yoksa fırtınada hiç sıra gelmez).
@@ -62,7 +71,7 @@ pub fn durum(m: &Masa) {
         if yeni.1 { for ms in [80, 400] { sonra(ms, || if MASA.get().1 { sirala() }); } }
     }
     if once && !ortulu() { for x in [&p.saat, &p.tutamak, &p.kart] { x.yenile() } }
-    if yeni.0 == OnDurum::TamEkran && !yeni.1 { tahmin::kapat(&p.tahmin) }
+    if yeni.0 == OnDurum::TamEkran && !yeni.1 { tahmin::kapat(&p.tahmin); not_panel::kapat(&p.notlar) } else { birazdan(not::bak) } // tam ekrandan çıkıldı: bekleyen hatırlatıcı
     parca::denetle();
 }
 fn sirala() { if let Some(p) = pencereler() { sira::uygula(MASA.get().1, [&p.tutamak, &p.saat, &p.kart, &p.golge].iter().filter(|x| x.gorunur()).map(|x| x.no()).collect()) } }
@@ -81,10 +90,14 @@ fn yerler(ekran: (f32, f32), cizgi: f32, boy: f32, saat_var: bool, bar: u8) -> Y
     let x = orta.min(kart_x - 32.0 - cizgi);
     if !saat_var || x >= sol { Yer { cizgi: (x.max(sol).min(orta.max(0.0)), y), kart: (kart_x, 110.0) } } else { Yer { cizgi: (orta.max(sol - 16.0), y), kart: (((ekran.0 - kart::EN) / 2.0).max(sol - 16.0), y + 72.0) } }
 }
+/// Kartın inebileceği en alt yer: barın üstü.
+fn kart_alti(ekran: (f32, f32), a: &ayarlar::Ayarlar) -> f32 { ekran.1 - if a.konum == 0 { 76.0 } else { 16.0 } }
+/// Saat küçülünce de sığmayan kart (çok kısa ekran) yukarı kayar.
+fn kart_ustu(y: f32, alt: f32, kart_boy: f32) -> f32 { y.min(alt - kart_boy).max(16.0) }
 /// `ekran`: görünüyorsa Windows görev çubuğu çıkarılmış; bar onun üstünde durur. Saatin boyu: seçilen; dar ve kısa ekranda (1366×768 %150) hava kartını ekranın altına itiyorsa sığan en büyüğü.
 fn sigan_boyut(ekran: (f32, f32), a: &ayarlar::Ayarlar, kart_boy: f32) -> u8 {
-    let alt = ekran.1 - if a.konum == 0 { 76.0 } else { 16.0 };
-    if !a.hava || a.saat_stil == 2 { return a.saat_boyut }
+    let alt = kart_alti(ekran, a);
+    if kart_boy == 0.0 || a.saat_stil == 2 { return a.saat_boyut }
     (1..=a.saat_boyut).rev().find(|b| { let s = saat::olcu(a.saat_stil, *b); yerler(ekran, s.cizgi, s.boy, true, a.konum).kart.1 + kart_boy <= alt }).unwrap_or(0)
 }
 /// Pencereleri ayarlara ve ekrana göre yerleştirir, gösterir, gizler.
@@ -92,25 +105,40 @@ fn yerlestir() {
     let Some(p) = pencereler() else { return };
     let (a, ((ex, ey, ew, eh), c)) = (ayarlar::al(), pencere::ekran(HWND::default()));
     let o = p.saat.olcek();
-    let kh = kart::boy(a.hava_dar);
+    let kh = kart::boy(&a);
+    let kart_var = kh > 0.0;
     let bos = if crate::sistem::cubuk::gizli() { eh } else { c.1 + c.3 - ey };
     saat::BOYUT.set(sigan_boyut((ew as f32 / o, bos as f32 / o), &a, kh));
     let s = Saat::olcu();
     let saat_var = a.saat_stil != 2;
-    let y = yerler((ew as f32 / o, eh as f32 / o), s.cizgi, s.boy, saat_var, a.konum);
+    let mut y = yerler((ew as f32 / o, eh as f32 / o), s.cizgi, s.boy, saat_var, a.konum);
+    y.kart.1 = kart_ustu(y.kart.1, kart_alti((ew as f32 / o, bos as f32 / o), &a), kh);
     OLCEK.set(o);
     let px = |v: f32| (v * o).round() as i32;
     let koy = |p: &Pencere, x: f32, y: f32, w: f32, h: f32| p.yerlestir(ex + px(x), ey + px(y), px(w), px(h));
     if saat_var { koy(&p.saat, y.cizgi.0 - s.kenar, y.cizgi.1 - s.ust, s.cizgi + 2.0 * s.kenar, s.ust + s.alt) }
-    koy(&p.kart, y.kart.0, y.kart.1, kart::EN, kh);
-    koy(&p.golge, y.kart.0 - GOLGE_PAY, y.kart.1 - GOLGE_PAY, kart::EN + 2.0 * GOLGE_PAY, kh + 2.0 * GOLGE_PAY);
+    if kart_var { koy(&p.kart, y.kart.0, y.kart.1, kart::EN, kh); koy(&p.golge, y.kart.0 - GOLGE_PAY, y.kart.1 - GOLGE_PAY, kart::EN + 2.0 * GOLGE_PAY, kh + 2.0 * GOLGE_PAY) }
     murekkep();
-    let l = [(&p.golge, a.hava), (&p.kart, a.hava), (&p.saat, saat_var), (&p.tutamak, saat_var)];
+    let l = [(&p.golge, kart_var), (&p.kart, kart_var), (&p.saat, saat_var), (&p.tutamak, saat_var)];
     for (p, v) in l { if !v { p.gizle() } else if !p.gorunur() { sira::alta(p); p.goster() } p.yenile() }
     if !a.hava { tahmin::kapat(&p.tahmin) }
+    if !a.notlar { not_panel::kapat(&p.notlar) }
     gunes_yeri();
     parca::denetle();
     sirala();
+}
+/// Paneli kartın yanında açar: solunda; sığmazsa altında.
+fn yanina(p: &Pencereler, panel: &Pencere, golge: &Pencere, en: f32, boy: f32) {
+    let o = p.kart.olcek();
+    let ((kx, ky), (kw, kh), (ex, ey, ew, eh)) = (p.kart.yer(), p.kart.boyut_px(), pencere::ekran(p.kart.hwnd()).1);
+    let px = |v: f32| (v * o).round() as i32;
+    let (w, h, b) = (px(en).min(ew - px(20.0)), px(boy).min(eh - px(20.0)), px(10.0));
+    let (x, y) = if kx - b - w >= ex + b { (kx - b - w, ky) } else { (kx + kw - w, ky + kh + b) };
+    let (x, y, g) = (x.clamp(ex + b, (ex + ew - b - w).max(ex + b)), y.clamp(ey + b, (ey + eh - b - h).max(ey + b)), px(GOLGE_PAY));
+    panel.yerlestir(x, y, w, h);
+    golge.yerlestir(x - g, y - g, w + 2 * g, h + 2 * g);
+    golge.belir(8.0, 0.0, 180);
+    panel.belir(8.0, 0.0, 180);
 }
 /// Yazı rengi: saatin arkasındaki duvar kâğıdı aydınlıksa koyu.
 fn murekkep() {
@@ -205,7 +233,7 @@ pub mod sinama {
     pub const KOYU: ([u32; 3], u32) = ([0x2A2E5E, 0x7A5573, 0xB87468], 0x2A2340);
     pub const GECE: ([u32; 3], u32) = ([0x070916, 0x0E1330, 0x141B40], 0x0A0F22);
     /// Bütün masaüstü pencerelerini duvar kâğıdının üstünde birleştirir.
-    pub fn koy(m: &mut sahne::Masa) { let p = pencereler().unwrap(); for x in [&p.golge, &p.kart, &p.saat, &p.tutamak, &p.tahmin_golge, &p.tahmin, &p.parca] { if x.gorunur() { for _ in 0..3 { x.ciz_kare() } m.koy(x); } } }
+    pub fn koy(m: &mut sahne::Masa) { let p = pencereler().unwrap(); for x in [&p.golge, &p.kart, &p.saat, &p.tutamak, &p.tahmin_golge, &p.tahmin, &p.not_golge, &p.notlar, &p.parca] { if x.gorunur() { for _ in 0..3 { x.ciz_kare() } m.koy(x); } } }
     pub fn resimle(mut m: sahne::Masa, ad: &str) { koy(&mut m); m.kaydet(Path::new(&format!("target/masaustu/{ad}.png"))) }
 
     #[test] fn gorunumler() {
@@ -279,7 +307,8 @@ pub mod sinama {
         for b in [0u8, 2] { resimle(kur_(9.7, Some(ornek(3, 70, 9.0)), KOYU, |a| { a.saat_boyut = b; a.hava_dar = b == 0; a.saat_stil = if b == 0 { 0 } else { 3 } }), &format!("boyut-{b}")) }
         // gizli: ne saat ne tutamak; kart güneşi kendisi gösterir
         let m = kur_(13.0, Some(ornek(0, 0, 9.0)), KOYU, |a| a.saat_stil = 2); let p = pencereler().unwrap(); assert!(!p.saat.gorunur() && !p.tutamak.gorunur() && p.kart.gorunur()); resimle(m, "gizli");
-        kur_(13.0, None, KOYU, |a| a.hava = false); assert!(p.saat.gorunur() && !p.kart.gorunur() && !p.golge.gorunur());
+        let m = kur_(13.0, None, KOYU, |a| a.hava = false); assert!(p.kart.gorunur() && p.kart.boyut().1 < 60.0); resimle(m, "yalniz-not");
+        kur_(13.0, None, KOYU, |a| { a.hava = false; a.notlar = false }); assert!(p.saat.gorunur() && !p.kart.gorunur() && !p.golge.gorunur());
         // karanlık duvarda ak, aydınlıkta koyu yazı; arada kalınca değişmez
         let mut s = Saat::default(); for (l, k) in [(0.7, true), (0.5, true), (0.4, false), (0.5, false)] { s.zemin((l, 0.1), (1.0 - l, 0.1), Renk::BEYAZ); assert_eq!(s.koyu_mu().0, k) }
         s.zemin((0.8, 0.1), (0.3, 0.1), Renk::BEYAZ); assert_eq!(s.koyu_mu(), (true, false)); // açık gökyüzünün altında koyu kaya
@@ -304,6 +333,54 @@ pub mod sinama {
         let m = kur_(13.0, None, KOYU, |_| {}); let p = pencereler().unwrap(); veri::koy(Err(veri::Hata::Baglanti));
         tahmin::degistir(); dongu::pompala(5); assert!(Sahne { p: p.tahmin.clone() }.var("Yeniden dene")); resimle(m, "tahmin-yok"); tahmin::kapat(&p.tahmin);
     }
+    /// Satırdan açılır, yazılır, hatırlatıcı kurulur (hazır, takvim, saat, tekrar), silinir, geri alınır; kapanınca boş not kalmaz.
+    #[test] fn not_paneli() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        let m = kur_(13.0, Some(ornek(2, 40, 12.6)), KOYU, |_| {}); not::sinama_kur(&[]);
+        let p = pencereler().unwrap(); let (s, t) = (Sahne { p: p.kart.clone() }, Sahne { p: p.notlar.clone() }); s.durul();
+        s.tikla("Notlar: Not ekle"); assert!(p.notlar.gorunur() && !p.tahmin.gorunur()); t.durul();
+        s.tikla("Notlar: Not ekle"); assert!(p.notlar.gorunur(), "çift tıklama kapatmaz"); dongu::zaman_ileri(600.0);
+        assert!(p.notlar.yer().0 + p.notlar.boyut_px().0 < p.kart.yer().0, "kartın solunda");
+        resimle(m, "not-bos");
+        t.yaz("Dişçiyi ara"); t.t(VK_RETURN); t.yaz("Randevu saatini sor"); let n = || not::liste().remove(0);
+        assert_eq!(n().metin, "Dişçiyi ara\nRandevu saatini sor", "tıklamadan yazılır");
+        t.tikla("Yarın sabah"); let (g, _) = not::yerel(not::simdi()); assert_eq!(not::yerel(n().an), (g + 1, 540));
+        assert!(t.var("Dişçiyi ara. Yarın 09:00"), "{:?}", t.adlar());
+        t.tikla("15 dakika ileri"); assert_eq!(not::yerel(n().an).1, 555); t.tikla("15 dakika geri"); t.tikla("15 dakika geri"); assert_eq!(not::yerel(n().an).1, 525);
+        t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("7"); assert_eq!(not::yerel(n().an).1, 525, "yazarken değişmez"); t.t(VK_RETURN); assert_eq!(not::yerel(n().an), (g + 1, 420));
+        t.tikla("Çarşamba, 30 Aralık"); assert_eq!(not::yerel(n().an), (g + 7, 420)); t.tikla("Her hafta"); assert_eq!(n().tekrar, 2);
+        // bugüne alınınca geçmiş saat sonraki çeyreğe kayar; kutuya yazılan geçmiş saat yarındır
+        t.tikla("Çarşamba, 23 Aralık"); let (bg, dk) = not::yerel(n().an); assert!(bg == g && dk % 15 == 0 && n().an > not::simdi() && n().an <= not::simdi() + 900);
+        t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("01:10"); t.tikla("Aklındakini yaz"); assert_eq!((not::yerel(n().an), n().tekrar), ((g + 1, 70), 2));
+        t.tikla("Sonraki ay"); t.tikla("Cuma, 1 Ocak"); assert_eq!(not::yerel(n().an), (g + 9, 70)); t.tikla("Önceki ay"); assert!(t.var("Çarşamba, 23 Aralık"));
+        // ikinci not: yarım kalan saat kutusu yeni nota değil eskisine yazılır
+        t.tikla("Saat"); t.tus(VK_A, true, false, false); t.yaz("8"); t.tikla("Yeni not"); t.durul(); assert_eq!(not::yerel(not::liste()[1].an).1, 480); assert_eq!(n().an, 0);
+        t.yaz("Alışveriş"); t.t(VK_RETURN); t.yaz("Süt, yumurta, kahve"); t.t(VK_RETURN); t.t(VK_RETURN); t.yaz("Pazardan portakal ve nar. Dönüşte kargoyu da al, şube altıda kapanıyor."); t.tikla("Gün ve saat seç"); t.durul();
+        let m = kur_(13.0, Some(ornek(2, 40, 12.6)), KOYU, |_| {}); resimle(m, "not-dolu");
+        t.tikla("Hatırlatıcıyı kaldır"); assert_eq!(n().an, 0); t.durul();
+        t.tikla("Notu sil"); assert_eq!(not::liste().len(), 1); t.durul(); t.yaz("!"); assert!(n().metin.ends_with("sor!"), "silinince sıradaki nota geçer");
+        t.tikla("Geri al"); assert_eq!(not::liste().len(), 2); assert!(n().metin.starts_with("Alışveriş")); assert!(!t.var("Geri al"));
+        t.tus(VK_N, true, false, false); assert_eq!(not::liste().len(), 3); t.t(VK_ESCAPE); t.durul(); assert!(!p.notlar.gorunur() && not::liste().len() == 2, "boş not kalmaz");
+        dongu::zaman_ileri(600.0); s.durul(); assert!(s.adlar().iter().any(|a| a.starts_with("Notlar: Dişçiyi ara, 1 Ocak 2027 08:00")), "{:?}", s.adlar());
+        // kaplanınca değil, tam ekranda kapanır; ayardan kapatılınca satır da panel de gider, notlar durur
+        not_panel::degistir(); durum(&Masa { durum: OnDurum::TamEkran, ..Default::default() }); dongu::pompala(5); t.durul(); assert!(!p.notlar.gorunur()); durum(&Masa::default());
+        ayarlar::degistir(|a| a.notlar = false); dongu::pompala(5); s.durul(); assert!(!s.adlar().iter().any(|a| a.starts_with("Notlar"))); assert_eq!(not::liste().len(), 2);
+        // ertelenmişken tekrarı değiştirmek ertelemeyi bozmaz
+        ayarlar::degistir(|a| a.notlar = true); let u = not::simdi(); let no = not::sinama_kur(&[("Ocak", u + 60, 0)])[0]; gok::ani_sabitle(Some(gok::unix() + 120)); not::yanit(no, true); let e = not::al(no).unwrap().ertele; dongu::zaman_ileri(600.0); not_panel::degistir(); t.durul(); dongu::zaman_ileri(600.0); t.tikla("Her gün"); let n1 = not::al(no).unwrap(); assert_eq!((n1.tekrar, n1.ertele), (1, e)); assert!(e > 0);
+        // saat kutusunun kenarı da kutudur
+        let k = t.bul("Saat").unwrap(); t.tikla_yer(k.x - 10.0, k.my()); t.yaz("0815"); t.t(VK_RETURN); assert_eq!(not::yerel(not::al(no).unwrap().an).1, 495); not_panel::kapat(&p.notlar); t.durul(); dongu::zaman_ileri(600.0);
+        // açılışın hemen ardından gelen ikinci tık panelde bir şeye basmaz
+        not::sinama_kur(&[("Bir", 0, 0)]); not_panel::degistir(); t.durul(); let k = t.bul("1 saat sonra").unwrap(); t.tikla_yer(k.mx(), k.my()); assert_eq!(n().an, 0); dongu::zaman_ileri(600.0); t.tikla_yer(k.mx(), k.my()); assert!(n().an > 0); not_panel::kapat(&p.notlar); t.durul();
+        // çok not, uzun yazı, dar ekran genişliği
+        ayarlar::degistir(|a| a.notlar = true); let l: Vec<_> = (0..40).map(|i| (format!("Not {i} için oldukça uzun, satıra sığmayan bir başlık yazısı\n{}", "Uzun bir paragraf. ".repeat(i)), 0, 0u8)).collect(); not::sinama_kur(&l.iter().map(|x| (x.0.as_str(), x.1, x.2)).collect::<Vec<_>>());
+        let m = kur_(22.0, Some(ornek(0, 5, 6.1)), GECE, |a| a.hava_dar = true); dongu::zaman_ileri(600.0); not_panel::degistir(); t.durul(); t.tekerle(60.0, 200.0, -3.0); t.durul(); resimle(m, "not-cok");
+        // klavyeyle son nota kadar gidilir; not değişince karenin hiçbir yeri boş kalmaz
+        let ad = |s: &str| t.adlar().iter().any(|a| a.starts_with(s)); let mut tur = 0; while !ad("Not 39 ") { t.t(VK_TAB); t.zaman_ileri(400.0); tur += 1; assert!(tur < 120, "son nota klavyeyle ulaşılamadı") }
+        t.t(VK_SPACE); t.durul(); assert!(t.var("Notu sil") && ad("1 saat sonra"));
+
+        assert!(t.durulma().is_some_and(|d| d < 1.5)); p.notlar.yerlestir(0, 0, 748, 476); t.durul(); t.kaydet(Path::new("target/masaustu/not-dar.png"), None);
+        not_panel::kapat(&p.notlar); t.durul(); not::sinama_kur(&[]);
+    }
     #[test] fn kart_halleri() {
         let mut m = sahne::Masa::yeni(3 * 510, 2 * 420, [Renk::h(0x7A5573); 3], Renk::h(0x7A5573));
         let p = || pencereler().unwrap();
@@ -317,10 +394,10 @@ pub mod sinama {
         kur_(20.5, Some(ornek(2, 40, 12.6)), KOYU, |_| {}); let mut h = ornek(2, 40, 12.6); h.an = G + 9 * 3600; veri::koy(Ok(h)); veri::koy(Err(veri::Hata::Baglanti)); kosede(&p().kart, &mut m, 15, 435);
         kur_(9.0, Some(ornek(61, 90, -12.0)), KOYU, |a| a.hava_dar = true); kosede(&p().kart, &mut m, 525, 435);
         // daralt / genişlet: tahmini açmaz, ayara yazılır
-        Sahne { p: p().kart.clone() }.tikla("Genişlet"); assert!(!ayarlar::al().hava_dar && !p().tahmin.gorunur() && p().kart.boyut().1 == kart::boy(false));
-        Sahne { p: p().kart.clone() }.tikla("Daralt"); assert!(ayarlar::al().hava_dar); assert!((p().kart.boyut().1 - kart::boy(true)).abs() < 1.0);
+        Sahne { p: p().kart.clone() }.tikla("Genişlet"); assert!(!ayarlar::al().hava_dar && !p().tahmin.gorunur() && p().kart.boyut().1 == kart::boy(&ayarlar::al()));
+        Sahne { p: p().kart.clone() }.tikla("Daralt"); assert!(ayarlar::al().hava_dar); assert!((p().kart.boyut().1 - kart::boy(&ayarlar::al())).abs() < 1.0);
         // günlerce çevrimdışı: son saat de geçince kart boş gövdeyle kalmaz, daralır
-        kur_(13.0, Some(ornek(2, 40, 12.6)), KOYU, |_| {}); assert!(p().kart.boyut().1 > 200.0); gok::ani_sabitle(Some(G + 40 * 86_400)); p().kart.ciz_kare(); dongu::pompala(5); assert!(p().kart.boyut().1 < 120.0);
+        kur_(13.0, Some(ornek(2, 40, 12.6)), KOYU, |_| {}); assert!(p().kart.boyut().1 > 200.0); gok::ani_sabitle(Some(G + 40 * 86_400)); p().kart.ciz_kare(); dongu::pompala(5); assert!(p().kart.boyut().1 < 150.0);
         kur_(9.0, None, KOYU, |a| a.hava_dar = true); veri::koy(Err(veri::Hata::Sunucu)); kosede(&p().kart, &mut m, 1035, 435);
         m.kaydet(Path::new("target/masaustu/kart-halleri.png"));
     }
@@ -383,7 +460,7 @@ pub mod sinama {
     /// Masaüstünün her penceresi, her durumda (veri var / yok / hata, imleç üstünde, panel açık, parça çalarken) kısa sürede durulur: boşta kare çizilmez.
     #[test] fn her_hal_durulur() {
         let dur = |p: &Pencere, ne: &str| { let d = Sahne { p: p.clone() }.durulma(); assert!(d.is_some_and(|d| d < 1.5), "{ne}: {d:?}") };
-        let hepsi = |ne: &str| { let p = pencereler().unwrap(); for (x, ad) in [(&p.saat, "saat"), (&p.tutamak, "tutamak"), (&p.golge, "gölge"), (&p.kart, "kart"), (&p.tahmin_golge, "tahmin gölgesi"), (&p.tahmin, "tahmin"), (&p.parca, "parça")] { if x.gorunur() { dur(x, &format!("{ne}: {ad}")); let s = Sahne { p: x.clone() }; s.fare(40.0, 30.0); dur(x, &format!("{ne}: {ad}, imleç üstünde")); s.fare(-9.0, -9.0); x.ile::<Kart, _>(|v, p| v.olay(&Olay::FareCikti, p)); dur(x, &format!("{ne}: {ad}, imleç çekilince")) } } };
+        let hepsi = |ne: &str| { let p = pencereler().unwrap(); for (x, ad) in [(&p.saat, "saat"), (&p.tutamak, "tutamak"), (&p.golge, "gölge"), (&p.kart, "kart"), (&p.tahmin_golge, "tahmin gölgesi"), (&p.tahmin, "tahmin"), (&p.not_golge, "not gölgesi"), (&p.notlar, "notlar"), (&p.parca, "parça")] { if x.gorunur() { dur(x, &format!("{ne}: {ad}")); let s = Sahne { p: x.clone() }; s.fare(40.0, 30.0); dur(x, &format!("{ne}: {ad}, imleç üstünde")); s.fare(-9.0, -9.0); x.ile::<Kart, _>(|v, p| v.olay(&Olay::FareCikti, p)); dur(x, &format!("{ne}: {ad}, imleç çekilince")) } } };
         for stil in 0..=6u8 { for saat in [13.0, 22.0] { kur_(saat, Some(ornek(95, 90, 12.6)), KOYU, |a| a.saat_stil = stil); hepsi(&format!("biçim {stil}, saat {saat}")) } }
         // hava: alınıyor, hata, şehir yok, eski veri, kısa kart
         kur_(13.0, None, KOYU, |_| {}); hepsi("veri yok");
@@ -420,9 +497,10 @@ pub mod sinama {
     /// Kart hiçbir ekranda alttan taşmaz: 1366×768 %150'de büyük saat onu ekranın dışına itiyordu.
     #[test] fn kart_ekranda() {
         // son ikisi: Windows görev çubuğu da görünür (48 DIP)
-        for ekran in [(1366.0, 768.0), (1093.0, 614.0), (911.0, 512.0), (960.0, 540.0), (1097.0, 617.0), (1024.0, 640.0), (1080.0, 1920.0), (911.0, 464.0), (1093.0, 566.0)] { for stil in [0, 1, 3, 4, 5, 6] { for boyut in 0..3 { for (konum, kh) in [(0, 88.0), (0, 256.0), (2, 256.0)] {
+        for ekran in [(1366.0, 768.0), (1093.0, 614.0), (911.0, 512.0), (960.0, 540.0), (1097.0, 617.0), (1024.0, 640.0), (1080.0, 1920.0), (911.0, 464.0), (1093.0, 566.0)] { for stil in [0, 1, 3, 4, 5, 6] { for boyut in 0..3 { for (konum, kh) in [(0, 136.0), (0, 256.0), (0, 304.0), (2, 304.0)] {
             let a = ayarlar::Ayarlar { saat_stil: stil, saat_boyut: boyut, konum, ..Default::default() };
-            let s = saat::olcu(stil, sigan_boyut(ekran, &a, kh)); let y = yerler(ekran, s.cizgi, s.boy, true, konum);
+            let s = saat::olcu(stil, sigan_boyut(ekran, &a, kh)); let mut y = yerler(ekran, s.cizgi, s.boy, true, konum);
+            let once = y.kart.1; y.kart.1 = kart_ustu(once, kart_alti(ekran, &a), kh); assert!(y.kart.1 == once || y.kart.0 >= y.cizgi.0 + s.cizgi, "kayan kart saatin üstüne binmez: {ekran:?} {stil} {y:?}");
             assert!(y.kart.1 + kh <= ekran.1 - if konum == 0 { 76.0 } else { 16.0 }, "{ekran:?} stil {stil} boy {boyut} konum {konum} kart {kh}: {y:?}");
         } } } }
         assert_eq!(sigan_boyut((1280.0, 720.0), &ayarlar::Ayarlar { saat_boyut: 2, ..Default::default() }, 256.0), 2, "sığan saat küçülmez");

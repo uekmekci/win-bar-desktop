@@ -12,10 +12,10 @@ const BOLUMLER: [(Bolum, &str, Simge); 6] = [(Bolum::Gorunum, "Görünüm", simg
 const CUBUK: Simge = simge::Simge("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 16h8");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum S { Ton, Klasorler, Canli, Stil, Konum, Saydam, Gosterge, BarSaat, Cizgi, Parca, SaatStil, SaatBoyut, Hava, HavaEn, Sehir, Acilis, Cubuk, Gezgin, Kisayol, Sifirla, Kaldir, Surum, Guncelle, Klasor, Baglar }
+enum S { Ton, Klasorler, Canli, Stil, Konum, Saydam, Gosterge, BarSaat, Cizgi, Parca, SaatStil, SaatBoyut, Hava, HavaEn, Sehir, Notlar, Acilis, Cubuk, Gezgin, Kisayol, Sifirla, Kaldir, Surum, Guncelle, Klasor, Baglar }
 use S::*;
 /// (ayar, bölüm, ad, açıklama, aramada bulunacağı başka sözler)
-const L: [(S, Bolum, &str, &str, &str); 25] = [
+const L: [(S, Bolum, &str, &str, &str); 26] = [
     (Ton, Bolum::Gorunum, "Renk", "Barın ve panellerin tonu. Duvar kâğıdından seçilirse kâğıt değişince o da değişir.", "tema palet koyu duvar kâğıdı"),
     (Klasorler, Bolum::Gorunum, "Klasörler", "Dosyalar'daki, aramadaki ve bardaki klasörler böyle görünür. Kendine özel simgesi olan klasör Dosyalar'da onu korur.", "klasör simge ikon tasarım windows"),
     (Canli, Bolum::Gorunum, "Canlandırmalar", "Kapalıyken paneller beklemeden açılır; yavaş bilgisayarda ferahlatır.", "animasyon hareket efekt hız"),
@@ -31,6 +31,7 @@ const L: [(S, Bolum, &str, &str, &str); 25] = [
     (Hava, Bolum::Hava, "Hava kartı", "Masaüstünün sağ üst köşesinde durur; tıklayınca 14 günlük tahmin açılır.", "sıcaklık derece"),
     (HavaEn, Bolum::Hava, "Kartın boyu", "Kısa kart yalnız şimdiki havayı ve beklenen yağışı söyler.", "dar geniş"),
     (Sehir, Bolum::Hava, "Şehir", "Boş bırakırsan bulunduğun yer gösterilir.", "konum yer il"),
+    (Notlar, Bolum::Hava, "Not ve hatırlatıcı", "Hava kartının altındaki satır; tıklayınca notların açılır. Kapatırsan notların durur, kurduğun hatırlatıcılar yine haber verir.", "not hatırlatıcı alarm yapılacak ajanda"),
     (Acilis, Bolum::Sistem, "Windows ile başlat", "Oturum açılınca bar kendiliğinden gelir.", "açılış otomatik başlangıç"),
     (Cubuk, Bolum::Sistem, "Windows görev çubuğunu gizle", "Program kapanınca görev çubuğu her durumda geri gelir.", "taskbar çubuk görev"),
     (Gezgin, Bolum::Sistem, "Klasörleri Dosyalar ile aç", "Masaüstünden ve öbür programlardan açılan klasörler Dosyalar'da açılır. Win+E yine Windows Gezgini'ni açar.", "explorer gezgin varsayılan"),
@@ -293,6 +294,7 @@ impl AyarGorunum {
             Hava => if let Some(v) = Self::anahtar_satiri(c, a, s, ay.hava) { ayarlar::degistir(|a| a.hava = v) },
             HavaEn => if let Some(v) = Self::secim_satiri(c, a, s, &["Tam", "Kısa"], ay.hava_dar as usize) { ayarlar::degistir(|a| a.hava_dar = v == 1) },
             Sehir => self.sehir_ciz(c, a, ay),
+            Notlar => if let Some(v) = Self::anahtar_satiri(c, a, s, ay.notlar) { ayarlar::degistir(|a| a.notlar = v) },
             Acilis | Gezgin => self.windows_satiri(c, a, s),
             Cubuk => {
                 if let Some(v) = Self::anahtar_satiri(c, a, s, ay.cubuk_gizle) { self.cubuk_an = c.zaman; ayarlar::degistir(|a| a.cubuk_gizle = v); kabuk::komut(Komut::GorevCubugu(v)) }
@@ -543,7 +545,7 @@ mod sinama {
         let k = s.bul("Saydamlık").unwrap(); s.tikla_yer(k.x + k.w - 3.0, k.my()); assert_eq!(al().saydam, 0.9); s.t(VK_LEFT); assert!((al().saydam - 0.85).abs() < 0.001);
         s.tikla("Şeffaf"); assert!(!s.var("Saydamlık"), "şeffafta kaydırıcı yok");
         s.tikla("Saat"); for (ad, n) in [("Kalın", 1), ("Saniyeli", 3), ("Analog", 4), ("Dikey", 5), ("Halka", 6), ("Gizli", 2), ("Ufuk", 0)] { s.tikla(ad); assert_eq!(al().saat_stil, n) } s.tikla("Büyük"); assert_eq!(al().saat_boyut, 2);
-        s.tikla("Hava"); s.tikla("Kısa"); assert!(al().hava_dar); s.tikla("Hava kartı"); assert!(!al().hava);
+        s.tikla("Hava"); s.tikla("Kısa"); assert!(al().hava_dar); s.tikla("Hava kartı"); assert!(!al().hava); s.tikla("Not ve hatırlatıcı"); assert!(!al().notlar);
         s.tikla("Sistem"); let istek = std::rc::Rc::new(std::cell::RefCell::new(Vec::new())); let i = istek.clone(); kabuk::isleyen(move |k| i.borrow_mut().push(k));
         s.tikla("Windows görev çubuğunu gizle"); assert!(!al().cubuk_gizle); assert_eq!(*istek.borrow(), [Komut::GorevCubugu(false)]);
         s.tikla("Windows ile başlat"); assert_eq!(s.p.ile::<AyarGorunum, _>(|v, _| (v.acilis, v.hata)), Some((Some(true), None)));

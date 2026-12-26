@@ -116,6 +116,14 @@ if ($bolum -match 'kullan') {
     for ($i = 0; $i -lt 3 -and (Acik 'Denetim merkezi'); $i++) { [U]::Tus('esc'); Bekle 350 }; Olsun 'Esc ile kapandı' 3 { -not (Acik 'Denetim merkezi') }
   }
   Adim 'hava ve tahmin' { Kucult; [void][U]::TiklaYer('Hava', 100, 60, 'sol'); Olsun 'tahmin açıldı' 4 { Acik '14 günlük tahmin' }; Bekle 1500; Resim 'tahmin'; [U]::Agac('14 günlük tahmin'); [U]::Tus('esc'); Olsun 'kapandı' 3 { -not (Acik '14 günlük tahmin') } }
+  Adim 'not ve hatırlatıcı' {
+    Kucult; Tikla 'Hava' 'Notlar: Not ekle'; Olsun 'not paneli açıldı' 4 { Acik 'Notlar' }; Bekle 600
+    [U]::Metin('Çayı demle'); [U]::Tus('enter'); [U]::Metin('ikinci satır'); Bekle 300; Tikla 'Notlar' 'Gün ve saat seç'; Bekle 500
+    $z = (Get-Date).AddSeconds(75); Tikla 'Notlar' 'Saat'; [U]::Tus('ctrl+a'); [U]::Metin($z.ToString('HHmm')); [U]::Tus('enter'); Bekle 700; Resim 'not paneli'; [U]::Agac('Notlar')
+    [U]::Tus('esc'); Olsun 'panel kapandı' 3 { -not (Acik 'Notlar') }; Olsun 'not diske yazıldı' 4 { (Get-Content "$ev\notlar.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) -match 'Çayı demle\\nikinci satır' }
+    Olsun 'hatırlatıcı kartı zamanında geldi' 90 { [U]::OgeVar('Soru', '10 dk ertele') }; Yaz "  kurulan $($z.ToString('HH:mm')), gelen $((Get-Date).ToString('HH:mm:ss'))"; Bekle 500; Resim 'hatirlatici'
+    Tikla 'Soru' 'Tamam'; Olsun 'kart kapandı' 4 { -not (Acik 'Soru') }; Olsun 'hatırlatıcı düştü' 4 { (Get-Content "$ev\notlar.txt" -Raw -Encoding UTF8) -match '^\d+\t0\t0\t0\t' }
+  }
   Adim 'ayarlar' {
     Bar-Menusu; Tikla 'Menü' 'Ayarlar'; Olsun 'ayarlar açıldı' 5 { Acik 'Ayarlar' }; Bekle 800; Bar-Ortmuyor 'Ayarlar'
     foreach ($s in 'Görünüm', 'Saat', 'Hava', 'Sistem', 'Hakkında', 'Bar') { Tikla 'Ayarlar' $s; Bekle 700; Resim "ayarlar $s"; [U]::Agac('Ayarlar') }

@@ -191,7 +191,7 @@ mod sinama {
         let ozel = |pid: u32| unsafe { let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).unwrap(); let mut b = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() }; let _ = K32GetProcessMemoryInfo(h, &mut b as *mut _ as _, b.cb); let _ = CloseHandle(h); b.PrivateUsage >> 20 };
         sinama_baslat(); yeniden();
         let n: Arc<Mutex<Vec<String>>> = Default::default(); let n2 = n.clone(); uygulamalari_izle(move |l| *kilit(&n2) = l.iter().map(|u| u.yol.clone()).take(60).collect()); uygulamalari_tazele(); assert!(bekle(25000, || !kilit(&n).is_empty()));
-        for y in &*kilit(&n) { sim(y, 80); } bekle(500, || false); // 80: başka sınama istemez, paketten gelmez
+        let l = kilit(&n).clone(); for y in &l { sim(y, 80); } bekle(500, || false); // 80: başka sınama istemez, paketten gelmez
         let (ilk, mb) = (sayi(), ozel(sayi().2));
         gonder(Ileti::Bosta); assert!(bekle(10000, || sayi().0 == ilk.0 + 1), "yenilenmedi"); assert!(bekle(5000, || !yasiyor(ilk.2)));
         bekle(1500, || false); println!("yardımcı: {mb} MB, tazelenince {} MB", ozel(sayi().2));

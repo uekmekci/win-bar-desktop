@@ -28,8 +28,8 @@ pub struct Yer { pub ad: String, pub enlem: f64, pub boylam: f64, kaynak: String
 pub enum Hata { Baglanti, Sunucu, SehirYok }
 
 /// 1970'ten gün → (yıl, ay, gün) ve tersi.
-fn gunden(g: i64) -> (i64, u32, u32) { let z = g + 719_468; let e = z.div_euclid(146_097); let d = z.rem_euclid(146_097); let y = (d - d / 1460 + d / 36_524 - d / 146_096) / 365; let g = d - (365 * y + y / 4 - y / 100); let m = (5 * g + 2) / 153; let ay = if m < 10 { m + 3 } else { m - 9 }; (y + e * 400 + (ay <= 2) as i64, ay as u32, (g - (153 * m + 2) / 5 + 1) as u32) }
-fn gune(y: i64, m: i64, g: i64) -> i64 { let y = y - (m <= 2) as i64; let e = y.div_euclid(400); let yy = y.rem_euclid(400); let d = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + g - 1; e * 146_097 + yy * 365 + yy / 4 - yy / 100 + d - 719_468 }
+pub fn gunden(g: i64) -> (i64, u32, u32) { let z = g + 719_468; let e = z.div_euclid(146_097); let d = z.rem_euclid(146_097); let y = (d - d / 1460 + d / 36_524 - d / 146_096) / 365; let g = d - (365 * y + y / 4 - y / 100); let m = (5 * g + 2) / 153; let ay = if m < 10 { m + 3 } else { m - 9 }; (y + e * 400 + (ay <= 2) as i64, ay as u32, (g - (153 * m + 2) / 5 + 1) as u32) }
+pub fn gune(y: i64, m: i64, g: i64) -> i64 { let y = y - (m <= 2) as i64; let e = y.div_euclid(400); let yy = y.rem_euclid(400); let d = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + g - 1; e * 146_097 + yy * 365 + yy / 4 - yy / 100 + d - 719_468 }
 /// "2026-12-19T15:15" ya da "2026-12-19" → yerel saniye.
 fn tarih(s: &str) -> Option<i64> {
     let al = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();

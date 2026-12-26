@@ -7,7 +7,24 @@ pub const EN: f32 = 320.0;
 pub const KOSE: f32 = 20.0;
 const GOK: f32 = 92.0;
 /// Gösterecek veri yoksa kart boş gövdesiyle durmaz, dar biçimindedir.
-pub fn boy(dar: bool) -> f32 { if dar || veri::al().0.and_then(|h| h.anlik(gok::unix())).is_none() { 88.0 } else { 256.0 } }
+fn hava_boyu(dar: bool) -> f32 { if dar || veri::al().0.and_then(|h| h.anlik(gok::unix())).is_none() { 88.0 } else { 256.0 } }
+/// Kartın altındaki not satırı.
+const NOT: f32 = 48.0;
+/// Kartın boyu; ikisi de kapalıysa 0 (kart gizli).
+pub fn boy(a: &ayarlar::Ayarlar) -> f32 { (if a.hava { hava_boyu(a.hava_dar) } else { 0.0 }) + if a.notlar { NOT } else { 0.0 } }
+fn not_satiri(c: &mut Ciz, k: Kutu) {
+    let t = t();
+    let (zil, soz, sag) = super::not::ozet();
+    let k = k.ic2(8.0, 5.0);
+    let e = c.bolge_ayrinti(kimlik("notlar"), k, Imlec::El, true, &format!("Notlar: {soz}{}{sag}", if sag.is_empty() { "" } else { ", " }), Rol::Dugme);
+    let g = c.gec(kimlik("notlar-g"), e.uzerinde); c.dolgu(k, 12.0, t.uzeri.alfa(g));
+    if e.tik { birazdan(super::not_panel::degistir) }
+    let mut s = k.ic2(12.0, 0.0);
+    c.simge(s.sol(18.0).ortala(17.0, 17.0), if zil { simge::ZIL } else { simge::KALEM }, if zil { t.vurgu } else { t.soluk }); s.sol(10.0);
+    if !sag.is_empty() { let y = yz(13.0).renk(t.soluk); let w = olc(&sag, y).0; c.yazi(s.sag(w), &sag, y.sona()); s.sag(12.0); }
+    c.yazi(s, &soz, yz(13.0).kalin(500).renk(t.yazi));
+    bilesen::halka(c, &e, 12.0);
+}
 
 #[derive(Default)]
 pub struct Kart { /** hareketin başlama anı ve o ana kadar birikmiş yol (sn) */ hareket: Option<f64>, yol: f32, icerde: bool }
@@ -77,10 +94,12 @@ impl Gorunum for Kart {
         let (a, u, g, t) = (ayarlar::al(), gok::unix(), gok::simdi(), t());
         let (hava, hata, _) = veri::al();
         let an = hava.as_ref().and_then(|h| h.anlik(u));
-        let dar = c.alan.h < 120.0;
-        if an.is_none() && !dar { birazdan(super::yerlestir) } // günlerce çevrimdışı: tahmin tükendi, kart boş gövdeyle kalmaz
-        let k = c.alan;
+        let mut k = c.alan;
         c.p.govde(&[(k, KOSE - 2.0)]); // bölge köşeyi biraz dışından keser: kenar yumuşaklığı kalır
+        let ns = if a.notlar { k.alt(NOT) } else { Kutu::default() };
+        if !a.hava { c.dolgu(c.alan, KOSE, t.panel); if a.notlar { not_satiri(c, ns) } return }
+        let dar = k.h < 120.0;
+        if an.is_none() && !dar { birazdan(super::yerlestir) } // günlerce çevrimdışı: tahmin tükendi, kart boş gövdeyle kalmaz
 
         let soz = match (&hava, an, hata) {
             (Some(h), Some(s), _) => format!("Hava: {}, {}, {}. 14 günlük tahmini aç", veri::derece(s.sicaklik), veri::durum_adi(s.kod), h.yer.ad),
@@ -106,10 +125,11 @@ impl Gorunum for Kart {
         if a.saat_stil == 2 { birazdan(super::isik_ilerledi) }
 
         // ---------- gövde ve gök
-        c.dolgu(k, KOSE, t.panel);
+        c.dolgu(c.alan, KOSE, t.panel);
+        if a.notlar { c.ayrac_y(ns.x + 20.0, ns.y, ns.w - 40.0, t.cizgi); not_satiri(c, ns) }
         let mut ic = k;
         let gk = ic.ust(if dar { 26.0 } else { GOK });
-        c.katman(k, KOSE, 1.0, |c| gokyuzu(c, gk, &g, an, a.saat_stil == 2, z, simsek));
+        c.katman(c.alan, KOSE, 1.0, |c| gokyuzu(c, gk, &g, an, a.saat_stil == 2, z, simsek));
         let mut ic = ic.ic2(20.0, 0.0);
         ic.ust(if dar { 7.0 } else { 14.0 });
         let mut r = ic.ust(48.0);

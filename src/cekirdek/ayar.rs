@@ -27,7 +27,7 @@ pub fn yerel() -> &'static PathBuf {
 pub fn deneme() -> &'static str { static E: OnceLock<String> = OnceLock::new(); E.get_or_init(|| std::env::var_os("WBD_KLASOR").map_or(String::new(), |k| format!(".{:x}", super::kimlik(k)))) }
 pub fn yol(ad: &str) -> PathBuf { klasor().join(ad) }
 /// Tercih klasöründe durabilen her dosya (tema ve sehir 2.x'indir).
-const TERCIHLER: [&str; 14] = ["ayarlar.txt", "tema.txt", "sehir.txt", "sabit.txt", "gruplar.txt", "kullanim.txt", "son.txt", "dosya.txt", "sik.txt", "ag.txt", "ftp.txt", "hesap.txt", "hesap-gecmis.txt", "yakala.txt"];
+const TERCIHLER: [&str; 15] = ["ayarlar.txt", "tema.txt", "sehir.txt", "sabit.txt", "gruplar.txt", "kullanim.txt", "son.txt", "dosya.txt", "sik.txt", "ag.txt", "ftp.txt", "hesap.txt", "hesap-gecmis.txt", "yakala.txt", "notlar.txt"];
 /// Süren taşımanın kaynağı burada yazılıdır: yarıda kalırsa (elektrik, tutulan dosya) sonraki açılış tamamlar.
 const TASINAN: &str = "tasinan.txt";
 /// Bu klasörden ilk kez mi çalışıyoruz (ya da ilk açılışın taşıması yarıda mı kaldı)?
@@ -35,7 +35,7 @@ pub fn bos() -> bool { bos_mu(klasor()) }
 fn bos_mu(k: &Path) -> bool { k.join(TASINAN).exists() || !TERCIHLER.iter().any(|a| k.join(a).exists()) }
 /// Yeni sürüm başka klasöre indirilmiş: önceki kopyanın yanındaki ayarlar, sabitlenenler ve geçmiş buraya da alınır (oradakilere dokunulmaz).
 pub fn tasin_esz(eski_exe: &str) { tasin_notla(eski_exe, yerel(), klasor(), gecici_kopya()) }
-/// `ez`: geçici kopya. Yerel klasördeki ayarlar aylar önceki bir denemeden kalmış olabilir, kurulu kopyanınki her açılışta üstüne yazılır.
+/// `ez`: geçici kopya. Yerel klasördeki ayarlar aylar önceki bir denemeden kalmış olabilir, kurulu kopyanınki her açılışta üstüne yazılır (notlar değil: orada yazılan kaybolmasın).
 fn tasin_notla(eski_exe: &str, yerel: &Path, yeni: &Path, ez: bool) {
     let (not, once) = (yeni.join(TASINAN), fs::read_to_string(yeni.join(TASINAN)).ok());
     if once.is_none() { let _ = fs::write(&not, eski_exe); }
@@ -65,7 +65,7 @@ fn tasin(eski: &Path, yeni: &Path, ez: bool, eksik: &[&str]) -> Vec<&'static str
             Err(_) => return false,
         }
     };
-    TERCIHLER.into_iter().filter(|a| ez || eksik.contains(a) || !yeni.join(a).exists()).filter(|a| !al(a)).collect()
+    TERCIHLER.into_iter().filter(|a| ez && *a != "notlar.txt" || eksik.contains(a) || !yeni.join(a).exists()).filter(|a| !al(a)).collect()
 }
 pub fn yerel_yol(ad: &str) -> PathBuf { yerel().join(ad) }
 

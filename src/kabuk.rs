@@ -13,6 +13,8 @@ pub enum Komut {
     Surukle(Uyg, (i32, i32)), SurukleBirak, SurukleIptal,
     /// Sabitlenmiş öğeyi (varsa bu klasörün içinden) masaüstüne çıkar.
     Masaustune(Uyg, Option<String>),
+    /// Zamanı gelen hatırlatıcıyı kartla göster.
+    Hatirlat { no: u64, baslik: String, metin: String },
     /// Açık paneli (başlatıcı, denetim merkezi…) kapat.
     PanelKapat,
     GorevCubugu(bool),
@@ -388,6 +390,12 @@ impl Kabuk {
                 if self.acik == Some(PanelTur::Klasor) && let Some(u) = u.filter(|u| u.masaya_cikar() && tasinan::masaustunde()) { let k = self.klasor.ile::<panel::Panel<KlasorIcerik>, _>(|v, _| v.i.k.yol.clone()); self.masaustune(u, k) }
             }
             Komut::SurukleIptal => { self.bar(|v| v.disaridan(&Uyg::default(), None)); }
+            Komut::Hatirlat { no, baslik, metin } => {
+                if self.soru_bekliyor() { sonra(5000, masaustu::hatirlat_yine); return } // başka sorunun yanıtını ezme
+                self.soru.ile::<panel::Panel<SoruIcerik>, _>(|v, _| v.i.sor(&baslik, &metin, "Tamam", "10 dk ertele", None, move |e| masaustu::hatirlatildi(no, e == Some(false))));
+                is(|| unsafe { let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK); });
+                self.soruyu_getir_sonra();
+            }
             Komut::PanelKapat => self.panel_kapat(false),
             Komut::GorevCubugu(g) => self.cubuk(g),
             Komut::Cik => dongu::cik(),
@@ -653,7 +661,7 @@ pub fn calistir(acilista: &[String]) -> ! {
         SistemOlay::Saat => { ayarlar::uygula() }
         SistemOlay::BizimAyar => ayarlar::yenile(),
         SistemOlay::Ayar => { ile(|k| k.yerlestir()); prtsc::bak() } // çalışma alanı ya da tuşun sahibi değişmiş olabilir
-        SistemOlay::Kapaniyor => { ayarlar::bosalt_esz(); cubuk::geri_yukle_esz(); }
+        SistemOlay::Kapaniyor => { masaustu::notlari_bosalt(); ayarlar::bosalt_esz(); cubuk::geri_yukle_esz(); }
         _ => {}
     });
     fn gun() { sonra(240_000, || { if dongu::ekran_acik() { ayarlar::uygula() } gun() }); } // gün ilerledikçe ışığın tonu
@@ -678,7 +686,7 @@ pub fn calistir(acilista: &[String]) -> ! {
     let geri = std::thread::spawn(cubuk::geri_yukle_esz);
     pencere::hepsini_sakla();
     dongu::bitene_kadar(geri);
-    ayarlar::bosalt_esz(); // son yarım saniyede değişen ayar, sıradaki sabit.txt yazması kaybolmasın
+    masaustu::notlari_bosalt(); ayarlar::bosalt_esz(); // son yarım saniyede değişen ayar, sıradaki sabit.txt yazması kaybolmasın
     dongu::bitir(0)
 }
 
