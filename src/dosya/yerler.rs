@@ -75,7 +75,7 @@ impl Gezgin {
     }
     /// "Bu bilgisayar" açıksa satırlarını sürücülerden kurar.
     pub fn pc_yenile(&mut self, p: &Pencere) {
-        let l: Vec<u64> = self.yerler_acik().filter(|y| y.hazir && y.yol == yol::PC || y.yukleme.as_ref().is_some_and(|x| x.hedef == yol::PC)).map(|y| y.no).collect();
+        let l: Vec<u64> = self.yerler_acik().filter(|y| y.hazir && y.yol == yol::PC && y.arama.is_none() || y.yukleme.as_ref().is_some_and(|x| x.hedef == yol::PC)).map(|y| y.no).collect();
         for no in l { let s = self.pc_satirlari(); self.geldi_hepsi(no, s, p) }
     }
     pub fn pc_satirlari(&self) -> Vec<Satir> { self.yerler.suruculer.iter().map(|s| Satir { yol: Some(s.yol.clone()), ek: Some(if s.hazir { format!("{} boş", super::bicim::boyut(s.bos)) } else { String::new() }), ..Satir::yeni(s.ad(), true, s.toplam, 0, 0).anahtarla(&s.yol) }).collect() }

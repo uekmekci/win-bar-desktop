@@ -274,7 +274,7 @@ impl Gezgin {
         let mut a = k;
         c.simge(a.sol(36.0).ortala(15.0, 15.0), simge::ARA, t.soluk);
         let ik = a.sag(34.0).ortala(28.0, 26.0);
-        if c.simge_dugme_ayrinti(kimlik("icerik"), ik, simge::METIN, "Dosya içeriğinde ara: açıkken Enter, alt klasörlerdeki dosyaların içinde arar", self.icerik, true).tik { self.icerik = !self.icerik; c.gi.metin_sec(id) }
+        if c.simge_dugme_ayrinti(kimlik("icerik"), ik, simge::METIN, "Dosya içeriğinde ara: açıkken Enter, alt klasörlerdeki dosyaların içinde arar", self.icerik, true).tik { self.icerik = !self.icerik; sonra_iptal(self.ara_bekle); c.gi.metin_sec(id) }
         if dolu { let x = a.sag(26.0).ortala(24.0, 24.0); if c.simge_dugme(x, simge::KAPAT, "Süzmeyi temizle").tik { self.aramadan_cik(&p); let s = self.sagda; c.gi.odakla(liste_id(s)) } }
         let ic = self.icerik;
         let y = self.yer_mut();

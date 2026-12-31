@@ -262,7 +262,7 @@ impl AyarGorunum {
                 // köşeler zeminin rengiyle yuvarlanır (çizim kutuya kırpılır, kutu köşelidir)
                 if let Some(v) = Self::karolar(c, a, s, 132.0, 0.5625, &l, ay.kagit, |c, k, v| { crate::duvarlar::ciz(c, k, v); c.cerceve(k.ic(-5.0), 17.0, t.panel, 10.0) }) {
                     let posta = c.p.posta::<AyarGorunum>();
-                    crate::duvarlar::uygula(v, move |oldu| posta.gonder(move |g, _| { g.hata = (!oldu).then_some(Kagit); if oldu { ayarlar::degistir(|a| a.kagit = v) } }));
+                    crate::duvarlar::uygula(v, move |oldu| posta.gonder(move |g, _| g.hata = (!oldu).then_some(Kagit)));
                 }
                 if self.hata == Some(Kagit) { Self::not(c, a, "Duvar kâğıdı değiştirilemedi. Windows bu ayarı yönetiyor olabilir.", t.uyari) }
             }

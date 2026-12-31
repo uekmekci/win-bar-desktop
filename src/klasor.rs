@@ -2,7 +2,7 @@
 //! Dosyalar, başlatıcı ve bardaki klasörler aynı çizimi kullanır.
 use crate::{cekirdek::{ciz::Kayit, *}, gok};
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
-use windows::{Win32::{Foundation::ERROR_SUCCESS, System::Registry::*, UI::Shell::*}, core::*};
+use windows::{Win32::{Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS}, System::Registry::*, UI::Shell::*}, core::*};
 
 pub const STILLER: [(&str, u8); 6] = [("Windows", 0), ("Ufuk", 1), ("Kâğıtlı", 2), ("Mavi", 3), ("Cam", 4), ("Çizgi", 5)];
 
@@ -73,20 +73,29 @@ fn ico(l: Vec<(u32, Kayit)>) -> Option<Vec<u8>> {
 }
 fn kareler(stil: u8) -> Vec<(u32, Kayit)> { BOYLAR.iter().map(|b| { let k = Kayit::yeni(1.0); ciz(&k, kutu(0.0, 0.0, *b as f32, *b as f32), stil, false, None, 1.0); (*b, k) }).collect() }
 /// Seçilen stili Windows'un klasör simgesi yapar; 0'da geri alır. Değişmediyse bir şey yapmaz; sınamada ve deneme klasöründe sisteme dokunmaz.
+/// En son istenen stil: sırada bekleyen eski iş kendini atlar.
+static SON: AtomicU8 = AtomicU8::new(u8::MAX);
 pub fn sisteme_uygula(stil: u8) {
-    static SON: AtomicU8 = AtomicU8::new(u8::MAX);
     if sinamada() || !ayar::deneme().is_empty() || SON.swap(stil, Relaxed) == stil { return }
     let l = if stil > 0 { kareler(stil) } else { vec![] }; // tema ve gök arayüzde okunur, resim arka planda çizilir
-    is(move || sisteme_uygula_esz(stil, l));
+    // işler sırayla ve yalnız en son istenen için: art arda iki seçim birbirinin dosyasını silmesin
+    static SIRA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    is(move || { let _k = kilit(&SIRA); if SON.load(Relaxed) == stil { sisteme_uygula_esz(stil, l) } });
 }
 /// `--kaldir`: klasör simgesini Windows'unkine döndürür. Dönen: bizimki kuruluydu.
-pub fn sistemden_kaldir_esz() -> bool { let v = kayit_oku("3").is_some_and(|d| bizim(&d)); sisteme_uygula_esz(0, vec![]); v }
+pub fn sistemden_kaldir_esz() -> bool { let v = kayit_oku("3").ok().flatten().is_some_and(|d| bizim(&d)); sisteme_uygula_esz(0, vec![]); v }
 fn simge_klasoru() -> std::path::PathBuf { ayar::yerel().join("simge") }
 fn bizim(d: &str) -> bool { std::path::Path::new(d.rsplit_once(',').map_or(d, |x| x.0)).starts_with(simge_klasoru()) }
-fn kayit_oku(ad: &str) -> Option<String> { let (mut b, mut n) = (vec![0u16; 1024], 2048u32); (unsafe { RegGetValueW(HKEY_CURRENT_USER, KABUK_SIMGELERI, &HSTRING::from(ad), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) } == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)])) }
+/// Ok(None): değer yok. Err: okunamadı (başka türde, çok uzun): bizim olmadığı kesin.
+fn kayit_oku(ad: &str) -> std::result::Result<Option<String>, ()> {
+    let (mut b, mut n) = (vec![0u16; 1024], 2048u32);
+    match unsafe { RegGetValueW(HKEY_CURRENT_USER, KABUK_SIMGELERI, &HSTRING::from(ad), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) } { ERROR_SUCCESS => Ok(Some(String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]))), ERROR_FILE_NOT_FOUND => Ok(None), _ => Err(()) }
+}
+/// Değeri başka bir araç koymuş: dokunulmaz.
+fn yabanci(ad: &str) -> bool { match kayit_oku(ad) { Ok(None) => false, Ok(Some(d)) => !bizim(&d), Err(()) => true } }
 fn sisteme_uygula_esz(stil: u8, l: Vec<(u32, Kayit)>) {
-    let mevcut = kayit_oku("3");
-    if mevcut.as_deref().is_some_and(|d| !bizim(d)) { return } // başka bir aracın koyduğu simge: onundur
+    if yabanci("3") || yabanci("4") { return } // başka bir aracın koyduğu simge: onundur
+    let mevcut = kayit_oku("3").ok().flatten();
     let hedef = simge_klasoru().join(format!("klasor-{stil}-{}.ico", env!("CARGO_PKG_VERSION")));
     let istenen = (stil > 0).then(|| format!("{},0", hedef.display()));
     if mevcut == istenen && (stil == 0 || hedef.exists()) { return }

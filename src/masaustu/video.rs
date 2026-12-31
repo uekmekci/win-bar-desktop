@@ -88,7 +88,8 @@ pub fn sabitle(k: PencereBilgi, m: MedyaDurum) {
     if !p.video.gorunur() { p.video.belir(0.0, 10.0, 180) }
     p.video.yenile(); serit_tazele();
 }
-pub fn kapat() { if let Some(p) = masadakiler() { if p.video.gorunur() { p.video.ile::<Sabit, _>(|v, _| { v.canli = Canli::default(); v.p = None }); p.video.kaybol(0.0, 10.0, 130); serit_tazele() } } }
+// tam ekranda gizliyken kaynağı kapanırsa da kayıt bırakılır
+pub fn kapat() { if let Some(p) = masadakiler() { p.video.ile::<Sabit, _>(|v, _| { v.canli = Canli::default(); v.p = None }); if p.video.gorunur() { p.video.kaybol(0.0, 10.0, 130) } serit_tazele() } }
 /// Çalan parça değişti.
 pub fn medya_geldi(m: &Option<MedyaDurum>) { if let Some(p) = masadakiler() { if p.video.gorunur() { p.video.ile::<Sabit, _>(|v, _| v.m = m.clone()); p.video.yenile() } } }
 /// Açık pencereler değişti: kaynağı kapanan video kapanır, küçültülen yerini tutar; tam ekranda gizlenir.
@@ -108,7 +109,7 @@ impl Gorunum for Sabit {
         c.p.govde(&[(k, 12.0)]);
         c.dolgu(k, 12.0, tm.panel);
         let Some(p) = self.p.clone() else { return };
-        let e = c.bolge_ayrinti(kimlik("video"), k, Imlec::Tasi, false, "Sabitlenen video", Rol::Bilgi);
+        c.bolge_ayrinti(kimlik("video"), k, Imlec::Tasi, false, "Sabitlenen video", Rol::Bilgi);
         let mut b = kutu(k.x, k.y, k.w, BASLIK).ic2(8.0, 0.0);
         let caliyor = self.m.as_ref().is_some_and(|m| m.caliyor);
         let mut d = b.sag(102.0);
@@ -117,7 +118,6 @@ impl Gorunum for Sabit {
         if c.simge_dugme(d.ortala(28.0, 28.0), simge::KAPAT, "Sabitlemeyi kaldır").tik { return birazdan(kapat) }
         c.yazi(b.ic2(4.0, 0.0), self.m.as_ref().map_or(&p.baslik, |m| &m.baslik), yz(13.0).kalin(600).renk(tm.yazi));
         let yer = kutu(k.x + PAY, k.y + BASLIK, k.w - 2.0 * PAY, k.h - BASLIK - PAY);
-        if e.uzerinde { self.canli.tazele() }
         let g = if p.kucuk { None } else { self.canli.ciz::<Sabit>(c, yer, 1.0, Sabit::al) };
         match g {
             // pencerenin boyu görüntünün oranına uyar (kenarda boş şerit kalmasın)

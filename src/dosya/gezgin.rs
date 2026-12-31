@@ -38,7 +38,7 @@ pub struct Gezgin {
     /// "Durdur ve kapat" dendi: işler bitince kapanır.
     pub kapaniyor: bool, /** kapanma ya da vazgeçme sırası: eskiyen zamanlayıcı süreci bitirmesin */ pub cikis: u32,
     pub odak_istek: Vec<OdakIstek>,
-    sayac: u64, olcu: (f32, f32), kayit: usize, sakla: Option<Durum>, /** yazı durulunca alt klasörlere bakacak zamanlayıcı */ ara_bekle: usize,
+    sayac: u64, olcu: (f32, f32), kayit: usize, sakla: Option<Durum>, /** yazı durulunca alt klasörlere bakacak zamanlayıcı */ pub(super) ara_bekle: usize,
 }
 
 impl Gezgin {

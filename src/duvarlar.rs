@@ -121,15 +121,22 @@ fn kumla(v: &mut [u8]) {
     for p in v.chunks_exact_mut(4) { s ^= s << 13; s ^= s >> 17; s ^= s << 5; let d = (s % 5) as i16 - 2; for b in &mut p[..3] { *b = (*b as i16 + d).clamp(0, 255) as u8 } p[3] = 255 }
 }
 /// Kâğıdı Windows'un duvar kâğıdı yapar; `bitti(oldu)` arayüzde çağrılır. Sınamada sisteme dokunmaz.
+/// Seçim `ayarlar.kagit`e burada yazılır: ayar penceresi o sırada kapanmış olabilir.
 pub fn uygula(no: u8, bitti: impl FnOnce(bool) + Send + 'static) {
-    if sinamada() { return ui(move || bitti(true)) }
+    let yaz = move |oldu: bool| { if oldu { crate::ayarlar::degistir(|a| a.kagit = no) } bitti(oldu) };
+    if sinamada() { return ui(move || yaz(true)) }
     // shortcut: birincil ekranın boyunda çizilir, daha büyük ikinci ekranda Windows büyütür; ekran başına ayrı kâğıt gerekirse IDesktopWallpaper
     let e = pencere::ekran(HWND::default()).0;
     let (w, h) = ((e.2 - e.0).clamp(640, 7680) as u32, (e.3 - e.1).clamp(360, 4320) as u32);
     let k = Kayit::yeni(1.0);
     ciz(&k, kutu(0.0, 0.0, w as f32, h as f32), no);
-    is_sonra(move || uygula_esz(no, w, h, k), bitti);
+    // art arda seçimde işler sırayla koşar, eskiyen atlanır: biri öbürünün dosyasını silmez, son seçilen kalır
+    let n = SIRA.fetch_add(1, Relaxed) + 1;
+    is_sonra(move || { let _k = kilit(&KILIT); (SIRA.load(Relaxed) == n).then(|| uygula_esz(no, w, h, k)) }, move |r| if let Some(oldu) = r { yaz(oldu) });
 }
+static SIRA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static KILIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use std::sync::atomic::Ordering::Relaxed;
 fn uygula_esz(no: u8, w: u32, h: u32, k: Kayit) -> bool {
     let Ok(mut v) = resme_ciz(vec![255; (w * h * 4) as usize], w, h, (0.0, 0.0), k) else { return false };
     kumla(&mut v);
