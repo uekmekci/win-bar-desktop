@@ -290,6 +290,7 @@ pub fn oge_ciz(c: &Ciz, k: Kutu, u: &Uyg, opak: f32) {
         let (b, p) = (k.w * 0.34, k.w * 0.12);
         for (i, x) in u.uyeler.iter().take(4).enumerate() { oge_ciz(c, c.px_kutu(kutu(k.x + p + (i % 2) as f32 * (b + k.w * 0.08), k.y + p + (i / 2) as f32 * (b + k.w * 0.08), b, b)), x, opak) }
     } else if let Some((_, _, s, r)) = kisayol(&u.yol) { karo(c, k, *s, Renk::h(*r), opak) }
+    else if u.dizin && ayarlar::klasor() > 0 { klasor::ciz(c, k, ayarlar::klasor(), false, None, opak); }
     else if let Some(r) = &u.simge { c.resim(k, r, opak) }
     else { c.dolgu(k, k.w * 0.27, t().secili.alfa(opak)); c.yazi(k, &match u.ad.chars().next().unwrap_or('?') { 'i' => "İ".to_string(), h => h.to_uppercase().to_string() }, yz(k.h * 0.5).kalin(600).orta().renk(t().yazi.alfa(opak))); }
 }
@@ -660,7 +661,7 @@ pub mod sinama {
         v.ogeler[4].etkin = true;
         v.ogeler.insert(3, Oge { u: Uyg { ad: "Araçlar".into(), yol: "wbd:klasor:1".into(), uyeler: v.ogeler[2..7].iter().map(|o| o.u.clone()).collect(), ..Default::default() }, sabitli: true, ..Default::default() });
         v.gosterge = Some(Gosterge { yuzde: 62, renk: Renk::h(0x5EE07A), ipucu: "Pil: %62".into() });
-        v.medya = Some(MedyaDurum { baslik: "Örnek parça adı".into(), sanatci: "Sanatçı".into(), kapak: None, caliyor: true, konum: 63.0, sure: 200.0, an: zaman() });
+        v.medya = Some(MedyaDurum { baslik: "Örnek parça adı".into(), sanatci: "Sanatçı".into(), kapak: None, caliyor: true, konum: 63.0, sure: 200.0, an: zaman(), ..Default::default() });
         v
     }
     pub fn ac(v: BarGorunum) -> Sahne { let (w, h) = v.boyut(); Sahne::al(Pencere::ac(Ayar::yeni(Tur::Katman, "bar", w, h), v).unwrap()) }

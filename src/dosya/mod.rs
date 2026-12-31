@@ -42,6 +42,7 @@ impl Gorunum for Gezgin {
                 match d { Dugme::Geri if self.sorular.is_empty() => self.geri(p), Dugme::Ileri if self.sorular.is_empty() => self.ileri(p), _ => return false }
                 true
             }
+            Olay::Teker { dikey, ctrl: true, .. } if *dikey != 0.0 && self.sorular.is_empty() => { self.yakinlas(*dikey > 0.0, p); true }
             // sekmelerin üstünde teker: yan sekmeye
             Olay::Teker { y, dikey, .. } if *y < ust::CIZGI && *dikey != 0.0 && self.sorular.is_empty() => { let i = if *dikey > 0.0 { self.aktif.checked_sub(1) } else { Some(self.aktif + 1) }; if let Some(i) = i { self.sekme_sec(i, p) } true }
             Olay::Tus { tus, ctrl, shift, alt, tekrar } => *tekrar && self.tekrarsiz(*tus, p) || self.tus(*tus, *ctrl, *shift, *alt, p),

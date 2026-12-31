@@ -104,7 +104,12 @@ fn gozle(zil: HANDLE) {
             if let Some(k) = klasor { let _ = FindNextChangeNotification(k); }
             let k = kaynak();
             let imza = Some((k.dosyalar.iter().map(|y| std::fs::metadata(y).ok().map(|m| (y.clone(), m.len(), m.modified().unwrap_or(SystemTime::UNIX_EPOCH)))).collect::<Vec<_>>(), k.konum, k.zemin.yaz(), k.ekran, k.sanal));
-            if imza != son { son = imza; yay(Duvar::yeni(oku_esz(&k))) }
+            if imza != son {
+                son = imza;
+                // Windows'tan başka bir resim seçildi: ayarlardaki kâğıt seçimi kalkar
+                if !k.dosyalar.first().is_some_and(|y| crate::duvarlar::bizim(y)) { ui(|| if crate::ayarlar::al().kagit != 0 { crate::ayarlar::degistir(|a| a.kagit = 0) }) }
+                yay(Duvar::yeni(oku_esz(&k)))
+            }
             let bas = std::time::Instant::now();
             // tutamaçlardan biri bozulduysa (izlenen klasör silindi) bekleme hemen döner: dönüp durmak yerine izlemeyi bırak, eldeki renkler kalır
             if WaitForMultipleObjects(&bekle, false, INFINITE) == WAIT_FAILED { return ayar::kaydet_satir("hata.txt", "duvar kâğıdı artık izlenemiyor") }

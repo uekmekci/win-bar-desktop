@@ -61,7 +61,11 @@ impl Sahne2 {
     s.tikla("Kapadokya.png"); s.dur(150); s.bekle();
     s.foto("aksam");
     saatte(12.5, 0x9FB8CC); s.tikla("notlar.txt"); s.dur(150); s.bekle(); s.foto("gun-metin");
-    s.tikla("Karo görünümü: küçük resimler (Ctrl+Shift+2)"); s.dur(300); s.foto("karo");
+    s.tus(VK_2, true, true, false); s.dur(300); s.foto("karo");
+    // simge boyları: Ctrl+artı / eksi listeden çok büyüğe gider, uçlarda durur
+    for (b, ad) in [(3, "karo-cok-buyuk"), (0, "karo-kucuk")] { s.p.ile::<Gezgin, _>(|g, p| g.gorunum_kur(Some(b), p)); s.dur(300); s.foto(ad); }
+    for _ in 0..5 { s.tus(VK_OEM_PLUS, true, false, false) } assert_eq!(s.g(|g| (g.karo, g.simge_boy)), (true, 3)); for _ in 0..6 { s.tus(VK_OEM_MINUS, true, false, false) } assert!(!s.g(|g| g.karo));
+    assert_eq!(Durum::coz(&s.g(|g| g.durum()).yaz()).simge, 0); s.p.ile::<Gezgin, _>(|g, p| g.gorunum_kur(Some(1), p)); s.dur(300);
 }
 /// Klasör görünümü: liste, karo ve önizleme aynı çizimi kullanır; bilinen klasör işaretlenir, kendi simgesi olan korunur.
 #[test] fn klasor_gorunumu() {
@@ -72,13 +76,13 @@ impl Sahne2 {
     salt("Arşiv"); salt("Müşteriler");
     ayarlar::degistir(|a| a.klasor = 1);
     let s = ac(&[y.clone()], 1340.0, 780.0);
-    s.g(|g| g.yerler.hizli[1].1 = format!(r"{y}\Faturalar"));
+    s.g(|g| { g.yerler.hizli[1].1 = format!(r"{y}\Faturalar"); g.yerler.ozel = vec![(format!(r"{y}\Tatil 2026"), simge::KAMERA)]; assert_eq!(g.bilinen_simge(&format!(r"{y}\tatil 2026")), Some(simge::KAMERA)) });
     s.tikla("Çizimler"); s.dur(150); s.bekle(); s.foto("klasor-liste");
     let sor = |a: &str| s.g(|g| { let r = g.yer().gor.iter().find(|r| r.ad == a).unwrap().clone(); let yer = g.yer().yol.clone(); g.simgeler.siradan_klasor(&r, &yer, 32) });
     assert!(sor("Arşiv") && sor("Tatil 2026"), "sıradan klasör bizim çizimimizle"); assert!(s.0.bekle(5000, || !sor("Müşteriler")), "kendi simgesi olan klasör onu korur"); assert!(!sor("notlar.txt"));
     assert!(s.g(|g| matches!(g.oniz.icerik, Icerik::Klasor(_, true))));
     s.tikla("Müşteriler"); s.dur(150); s.bekle(); s.0.bekle(3000, || s.g(|g| matches!(g.oniz.icerik, Icerik::Klasor(..)))); assert!(s.g(|g| matches!(g.oniz.icerik, Icerik::Klasor(_, false))));
-    s.tikla("Karo görünümü: küçük resimler (Ctrl+Shift+2)"); s.dur(300); s.foto("klasor-karo");
+    s.tus(VK_2, true, true, false); s.dur(300); s.foto("klasor-karo");
     ayarlar::degistir(|a| a.klasor = 2); s.durul(); s.foto("klasor-kagitli"); ayarlar::degistir(|a| a.klasor = 0); s.durul(); s.foto("klasor-windows");
     for a in ["Arşiv", "Müşteriler"] { let mut i = std::fs::metadata(k.join(a)).unwrap().permissions(); #[allow(clippy::permissions_set_readonly_false)] i.set_readonly(false); std::fs::set_permissions(k.join(a), i).unwrap() }
 }
@@ -381,6 +385,9 @@ fn uc_satir(ad: &str) -> (PathBuf, String) { sinama_baslat(); let k = klasor(ad)
     s.p.ile::<Gezgin, _>(|g, p| { assert!(!g.sagda); g.diger_bolmeye(false, p) }); bitti(); assert!(k.join("b klasör").join("dosya 1.txt").exists());
     s.p.ile::<Gezgin, _>(|g, p| g.diger_bolmeye(false, p)); assert!(s.0.bekle(4000, || s.g(|g| matches!(g.sorular.front(), Some(Soru::Cakisma { .. }))))); s.tikla("İkisini de tut"); s.dur(20); bitti(); assert_eq!(std::fs::read_dir(k.join("b klasör")).unwrap().count(), 2);
     s.t(VK_F6);
+    // Enter'a basmadan: yazı durulunca alt klasörlere de bakılır; yazı değişince arama yenilenir
+    s.ctrl(VK_F); s.yaz("iç"); assert!(s.y(|y| y.arama.is_none())); s.zaman_ileri(700.0); assert!(s.0.bekle(4000, || s.y(|y| y.arama.as_ref().is_some_and(|a| a.bitti)))); assert_eq!(s.adlar(), ["iç.md"]);
+    s.yaz(".m"); s.zaman_ileri(700.0); assert!(s.0.bekle(4000, || s.y(|y| y.arama.as_ref().is_some_and(|a| a.bitti && a.metin == "iç.m")))); assert_eq!(s.adlar(), ["iç.md"]); s.t(VK_ESCAPE); s.bekle();
     // arama: ad ve içerik
     s.ctrl(VK_F); s.yaz("iç"); s.t(VK_RETURN); assert!(s.0.bekle(4000, || s.y(|y| y.arama.as_ref().is_some_and(|a| a.bitti)))); assert_eq!(s.adlar(), ["iç.md"]); s.foto("arama");
     s.t(VK_ESCAPE); s.bekle(); s.tikla("Dosya içeriğinde ara"); s.yaz("GAMMA"); s.t(VK_RETURN); assert!(s.0.bekle(4000, || s.y(|y| y.arama.as_ref().is_some_and(|a| a.bitti)))); assert_eq!(s.adlar(), ["iç.md"]); s.dur(100);
@@ -569,7 +576,7 @@ fn uc_satir(ad: &str) -> (PathBuf, String) { sinama_baslat(); let k = klasor(ad)
 #[test] fn sekme_soldan_saga() {
     // sekme tuşu alt satırın düğmelerini göründükleri sırada gezer
     let k = ornek(); let s = ac(&[yazi(&k)], 1100.0, 700.0);
-    let l: Vec<String> = s.0.adlar().into_iter().filter(|a| a == "Sırala" || ["Gizli dosyaları", "Karo görünümü", "Çift bölme", "Önizleme bölmesi"].iter().any(|b| a.starts_with(b))).collect();
+    let l: Vec<String> = s.0.adlar().into_iter().filter(|a| a == "Sırala" || ["Gizli dosyaları", "Görünüm", "Çift bölme", "Önizleme bölmesi"].iter().any(|b| a.starts_with(b))).collect();
     assert_eq!(l.len(), 5); assert!(l.is_sorted_by_key(|a| s.bul(a).unwrap().x as i32), "{l:?}");
 }
 /// Yalnız gezinme: silen, taşıyan, program açan ya da klasörün dışına çıkan hiçbir olay gönderilmez.

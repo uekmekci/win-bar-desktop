@@ -52,16 +52,22 @@ You can run the same check on your own PC: `WinBarDesktop.exe --tani` writes the
 - **Window previews** – hover over a running app to see its windows side by side; browser and File Explorer tabs are listed by name.
 - **Launcher** – one box that finds apps, files and Windows settings and does sums. Pinned apps, groups, recent files, and a strip of letters that jumps through the full list. Ctrl+Alt+Space opens it from anywhere.
 - **Control center** – Wi-Fi networks, Bluetooth devices, volume per output and per app, brightness of built-in and external screens, power mode, night light, media.
-- **Desktop** – six clock designs in three sizes, and a weather card with a live sky, hourly values and a 14-day forecast. Under it, notes with reminders: once, every day or every week.
+- **Desktop** – six clock designs in three sizes, and a weather card with a live sky, hourly values and a 14-day forecast. Under it, notes with reminders (once, every day or every week) and a calendar that marks the days they fall on.
 
   ![Clock designs](docs/clocks.png)
 
   ![Notes with reminders](docs/notes.png)
-- **File manager** – tabs, two panes (F6), preview for pictures, text, audio, video and PDF, search by name or content in subfolders, undo and redo, zip, batch rename, network places, a built-in FTP / FTPS client, and the commands of your shell extensions. It can open folders in place of File Explorer (Ayarlar → Sistem, off by default).
+
+  ![Calendar](docs/calendar.png)
+- **Wallpapers** – twenty of our own, drawn by the program at the size of your screen: hills, dunes, waves, soft lights and rings.
+
+  ![Wallpapers](docs/wallpapers.png)
+- **Now playing** – while something plays, a slim strip at the top edge shows the track. Hover over it and a video plays in a small screen; pin that screen and it floats over your work. The strip itself can be pinned too: it floats above full-size windows without taking any room from them.
+- **File manager** – tabs, two panes (F6), preview for pictures, text, audio, video and PDF, search by name in the folder and everything under it as you type (or by content), list and four icon sizes (Ctrl+wheel), undo and redo, zip, batch rename, network places, a built-in FTP / FTPS client, and the commands of your shell extensions. It can open folders in place of File Explorer (Ayarlar → Sistem, off by default).
 - **Calculator** – made for the keyboard, with history, unit conversion and exact decimals.
 - **Screenshot tool** (PrtScn) – select an area or a window, draw, cover private parts, number the steps, take the text out of the picture, then copy, save or pin it on top of the screen.
 - **Repeat last command** – Ctrl+Alt+R runs again the last app, file or shortcut you opened.
-- **Folder looks** – keep the Windows folder icon or pick one of five designs: Ufuk (takes the colours of the sky), Kâğıtlı (yellow, with paper), Mavi (blue), Cam (glass) and Çizgi (outline). Used in the file manager, the launcher and the bar.
+- **Folder looks** – keep the Windows folder icon or pick one of five designs: Ufuk (takes the colours of the sky), Kâğıtlı (yellow, with paper), Mavi (blue), Cam (glass) and Çizgi (outline). Used in the file manager, the launcher, the bar and the desktop; File Explorer gets the same icon.
 - **Updates itself** – when a new version is out a card says so; one click downloads it, checks it and replaces the old one. If anything goes wrong the old version stays.
 - **Settings** – every option in one searchable window (right-click the bar → Ayarlar).
 

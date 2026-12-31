@@ -1,6 +1,8 @@
 //! Klasör görünümleri. 0: Windows'un kendi simgesi (çizen onu kullanır); 1-5 burada çizilir: her boyda keskin, dosya sisteminden bağımsız.
 //! Dosyalar, başlatıcı ve bardaki klasörler aynı çizimi kullanır.
-use crate::{cekirdek::*, gok};
+use crate::{cekirdek::{ciz::Kayit, *}, gok};
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use windows::{Win32::{Foundation::ERROR_SUCCESS, System::Registry::*, UI::Shell::*}, core::*};
 
 pub const STILLER: [(&str, u8); 6] = [("Windows", 0), ("Ufuk", 1), ("Kâğıtlı", 2), ("Mavi", 3), ("Cam", 4), ("Çizgi", 5)];
 
@@ -15,7 +17,7 @@ fn arka(x0: f32, x1: f32, y0: f32, y1: f32, w: f32, r: f32) -> Yol {
     })
 }
 /// Klasörü kareye çizer; dönen: ön yüzü. `dolu`: içine küçük simgeler konacak, ön yüz büyük tutulur. `isaret`: ön yüzdeki simge (İndirilenler, Müzik…).
-pub fn ciz(c: &Ciz, k: Kutu, stil: u8, dolu: bool, isaret: Option<Simge>, opak: f32) -> Kutu {
+pub fn ciz(c: &Kayit, k: Kutu, stil: u8, dolu: bool, isaret: Option<Simge>, opak: f32) -> Kutu {
     let w = k.w.min(k.h);
     let k = k.ortala(w, w);
     let r = w * 0.085;
@@ -58,6 +60,46 @@ pub fn ciz(c: &Ciz, k: Kutu, stil: u8, dolu: bool, isaret: Option<Simge>, opak: 
 /// En çok dört küçük simgenin ön yüzdeki yerleri (bardaki klasör, başlatıcı grubu).
 pub fn yuvalar(c: &Ciz, f: Kutu) -> [Kutu; 4] { let b = (f.h * 0.41).min(f.w * 0.41); let ara = f.h * 0.06; let k = f.ortala(b * 2.0 + ara, b * 2.0 + ara); std::array::from_fn(|i| c.px_kutu(kutu(k.x + (i % 2) as f32 * (b + ara), k.y + (i / 2) as f32 * (b + ara), b, b))) }
 
+// ---------- Windows'un kendi klasör simgesi: masaüstündeki ve Gezgin'deki klasörler de seçilen görünümü alır
+const KABUK_SIMGELERI: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons");
+const BOYLAR: [u32; 9] = [16, 20, 24, 32, 40, 48, 64, 96, 256];
+/// Çizilmiş karelerden .ico (kareler PNG).
+fn ico(l: Vec<(u32, Kayit)>) -> Option<Vec<u8>> {
+    let l: Vec<(u32, Vec<u8>)> = l.into_iter().map(|(b, k)| { let v = resme_ciz(vec![0; (b * b * 4) as usize], b, b, (0.0, 0.0), k).ok()?; Some((b, resim::png(&Resim::yeni(b, b, v)).ok()?)) }).collect::<Option<_>>()?;
+    let (mut d, mut yer) = (vec![0, 0, 1, 0, l.len() as u8, 0], 6 + 16 * l.len());
+    for (b, p) in &l { d.extend([*b as u8, *b as u8, 0, 0, 1, 0, 32, 0]); d.extend((p.len() as u32).to_le_bytes()); d.extend((yer as u32).to_le_bytes()); yer += p.len() } // 256'nın baytı 0'dır
+    for (_, p) in l { d.extend(p) }
+    Some(d)
+}
+fn kareler(stil: u8) -> Vec<(u32, Kayit)> { BOYLAR.iter().map(|b| { let k = Kayit::yeni(1.0); ciz(&k, kutu(0.0, 0.0, *b as f32, *b as f32), stil, false, None, 1.0); (*b, k) }).collect() }
+/// Seçilen stili Windows'un klasör simgesi yapar; 0'da geri alır. Değişmediyse bir şey yapmaz; sınamada ve deneme klasöründe sisteme dokunmaz.
+pub fn sisteme_uygula(stil: u8) {
+    static SON: AtomicU8 = AtomicU8::new(u8::MAX);
+    if sinamada() || !ayar::deneme().is_empty() || SON.swap(stil, Relaxed) == stil { return }
+    let l = if stil > 0 { kareler(stil) } else { vec![] }; // tema ve gök arayüzde okunur, resim arka planda çizilir
+    is(move || sisteme_uygula_esz(stil, l));
+}
+/// `--kaldir`: klasör simgesini Windows'unkine döndürür. Dönen: bizimki kuruluydu.
+pub fn sistemden_kaldir_esz() -> bool { let v = kayit_oku("3").is_some_and(|d| bizim(&d)); sisteme_uygula_esz(0, vec![]); v }
+fn simge_klasoru() -> std::path::PathBuf { ayar::yerel().join("simge") }
+fn bizim(d: &str) -> bool { std::path::Path::new(d.rsplit_once(',').map_or(d, |x| x.0)).starts_with(simge_klasoru()) }
+fn kayit_oku(ad: &str) -> Option<String> { let (mut b, mut n) = (vec![0u16; 1024], 2048u32); (unsafe { RegGetValueW(HKEY_CURRENT_USER, KABUK_SIMGELERI, &HSTRING::from(ad), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) } == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)])) }
+fn sisteme_uygula_esz(stil: u8, l: Vec<(u32, Kayit)>) {
+    let mevcut = kayit_oku("3");
+    if mevcut.as_deref().is_some_and(|d| !bizim(d)) { return } // başka bir aracın koyduğu simge: onundur
+    let hedef = simge_klasoru().join(format!("klasor-{stil}-{}.ico", env!("CARGO_PKG_VERSION")));
+    let istenen = (stil > 0).then(|| format!("{},0", hedef.display()));
+    if mevcut == istenen && (stil == 0 || hedef.exists()) { return }
+    if stil > 0 { let yazildi = ico(l).is_some_and(|v| std::fs::create_dir_all(simge_klasoru()).is_ok() && std::fs::write(&hedef, v).is_ok()); if !yazildi { return ayar::kaydet_satir("hata.txt", "klasör simgesi yazılamadı") } }
+    for ad in ["3", "4"] { // 3: klasör, 4: açık klasör
+        let a = HSTRING::from(ad);
+        unsafe { match &istenen { Some(d) => { let v: Vec<u16> = d.encode_utf16().chain([0]).collect(); let _ = RegSetKeyValueW(HKEY_CURRENT_USER, KABUK_SIMGELERI, &a, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2); } None => { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, KABUK_SIMGELERI, &a); } } }
+    }
+    // Gezgin ve simge önbelleği ancak bu haberle yenilenir (ölçüldü: habersiz hem yeni hem eski simge önbellekte kalıyor)
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, None, None) }
+    for d in std::fs::read_dir(simge_klasoru()).into_iter().flatten().flatten() { if stil == 0 || d.path() != hedef { let _ = std::fs::remove_file(d.path()); } }
+}
+
 #[cfg(test)]
 mod sinama {
     use super::*;
@@ -85,5 +127,9 @@ mod sinama {
         // seçim her stilde ve Windows'unkinde barın klasörünü çizer
         for (_, n) in STILLER { ayarlar::degistir(|a| a.klasor = n); assert_eq!(ayarlar::klasor(), n) }
         ayarlar::degistir(|a| a.klasor = 0);
+        // .ico: her boy bir PNG karesi, dizin baytları yerinde; kendi klasörümüzdeki yol bizimdir, başkası değildir
+        let d = ico(kareler(2)).unwrap(); assert_eq!(&d[..6], [0, 0, 1, 0, BOYLAR.len() as u8, 0]);
+        for (i, b) in BOYLAR.iter().enumerate() { let e = &d[6 + i * 16..22 + i * 16]; let (n, yer) = (u32::from_le_bytes(e[8..12].try_into().unwrap()) as usize, u32::from_le_bytes(e[12..16].try_into().unwrap()) as usize); assert_eq!(e[0], *b as u8); let r = resim::coz_bellek(&d[yer..yer + n], 512).unwrap(); assert_eq!((r.1, r.2), (*b, *b)); assert!(r.0.veri.chunks(4).any(|p| p[3] == 255) && r.0.veri.chunks(4).any(|p| p[3] == 0), "{b}: dolu ve saydam piksel") }
+        assert!(bizim(&format!("{},0", simge_klasoru().join("klasor-1.ico").display())) && !bizim(r"C:\Windows\System32\shell32.dll,43"));
     }
 }

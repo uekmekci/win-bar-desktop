@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use windows::Win32::{Foundation::{HWND, RECT, SIZE}, Graphics::Dwm::*};
 
 /// DWM küçük görüntüsü; bırakılınca kaydı silinir.
-struct Kucuk { no: isize, boy: SIZE }
+pub struct Kucuk { pub no: isize, pub boy: SIZE }
 impl Drop for Kucuk { fn drop(&mut self) { unsafe { let _ = DwmUnregisterThumbnail(self.no); } } }
 pub struct OnizlemeIcerik { l: Vec<PencereBilgi>, k: HashMap<isize, Kucuk>, sekme: HashMap<isize, Vec<String>>, en_uzun: f32, /** panel açık: kapanırken canlı görüntü yeniden kaydedilmez */ canli: bool, pub icerde: bool, /** imleç panelden çıktı */ pub cikti: Box<dyn FnMut()>, pub kapat: Box<dyn FnMut()> }
 const SEKME: f32 = 28.0;
@@ -82,7 +82,7 @@ impl Icerik for OnizlemeIcerik {
     fn acildi(&mut self, _p: &Pencere) { self.canli = true }
     fn kapandi(&mut self, _p: &Pencere) { self.canli = false; self.k.clear(); self.sekme.clear(); self.icerde = false; sekmeler::iptal() }
 }
-fn kayit(p: &Pencere, h: isize) -> Kucuk {
+pub fn kayit(p: &Pencere, h: isize) -> Kucuk {
     if sinamada() { return Kucuk { no: 0, boy: SIZE::default() } }
     unsafe { let no = DwmRegisterThumbnail(p.hwnd(), HWND(h as _)).unwrap_or(0); let boy = if no != 0 { DwmQueryThumbnailSourceSize(no).unwrap_or_default() } else { SIZE::default() }; Kucuk { no, boy } }
 }

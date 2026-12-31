@@ -3,13 +3,13 @@ use super::{tara::Sutun, yol};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Durum {
-    pub en: f32, pub boy: f32, pub kapli: bool, pub karo: bool, pub onizleme: bool, pub yan: bool,
+    pub en: f32, pub boy: f32, pub kapli: bool, pub karo: bool, /** simge boyu: `liste::SIMGE` sırası */ pub simge: u8, pub onizleme: bool, pub yan: bool,
     pub ikinci: Option<String>, pub sekmeler: Vec<String>, pub secili: usize,
     pub oniz_en: f32, pub sutunlar: Vec<(Sutun, f32)>,
 }
 pub const SUTUNLAR: [(Sutun, f32); 3] = [(Sutun::Tarih, 152.0), (Sutun::Tur, 124.0), (Sutun::Boyut, 92.0)];
 pub const EN_AZ: (f32, f32) = (860.0, 460.0);
-impl Default for Durum { fn default() -> Durum { Durum { en: 1340.0, boy: 780.0, kapli: false, karo: false, onizleme: true, yan: true, ikinci: None, sekmeler: vec![], secili: 0, oniz_en: 320.0, sutunlar: SUTUNLAR.to_vec() } } }
+impl Default for Durum { fn default() -> Durum { Durum { en: 1340.0, boy: 780.0, kapli: false, karo: false, simge: 1, onizleme: true, yan: true, ikinci: None, sekmeler: vec![], secili: 0, oniz_en: 320.0, sutunlar: SUTUNLAR.to_vec() } } }
 /// Parola sorabilecek ya da yalnız gezilen yerler kaydedilmez.
 fn kaydedilir(y: &str) -> bool { !(y == yol::PC || y == yol::AG || yol::ftp(y)) }
 
@@ -21,6 +21,7 @@ impl Durum {
             match k {
                 "en" => d.en = say().unwrap_or(0.0), "boy" => d.boy = say().unwrap_or(0.0),
                 "kapli" => d.kapli = true, "karo" => d.karo = true, "onizkapali" => d.onizleme = false, "yankapali" => d.yan = false,
+                "simge" => d.simge = x.trim().parse::<u8>().unwrap_or(1).min(3),
                 "cift" => d.ikinci = Some(x.into()), "sekme" => d.sekmeler.push(x.into()), "secili" => d.secili = x.trim().parse().unwrap_or(0),
                 "onizen" => if let Some(v) = say() { d.oniz_en = v.clamp(240.0, 720.0) },
                 "sutun" => {
@@ -41,6 +42,7 @@ impl Durum {
         if let Some(y) = self.ikinci.as_ref().filter(|y| kaydedilir(y)) { s += &format!("cift={y}\r\n") }
         let l: Vec<(usize, &String)> = self.sekmeler.iter().enumerate().filter(|(_, y)| kaydedilir(y)).collect();
         for (_, y) in &l { s += &format!("sekme={y}\r\n") }
+        s += &format!("simge={}\r\n", self.simge);
         s += &format!("secili={}\r\nonizen={}\r\nsutun={}\r\n", l.iter().rposition(|(i, _)| *i <= self.secili).unwrap_or(0), self.oniz_en.round(), self.sutunlar.iter().map(|(a, e)| format!("{}:{}", match a { Sutun::Tarih => "tarih", Sutun::Tur => "tur", _ => "boyut" }, e.round())).collect::<Vec<_>>().join(";"));
         s
     }
@@ -57,7 +59,7 @@ mod sinama {
         assert_eq!((d.ikinci.as_deref(), d.sekmeler.len()), (Some(r"C:\a=b"), 2));
     }
     #[test] fn gidis_donus() {
-        let d = Durum { en: 1000.0, boy: 700.0, kapli: true, karo: true, onizleme: false, yan: false, ikinci: Some(r"D:\".into()), sekmeler: vec![r"C:\a".into(), r"C:\b".into()], secili: 1, oniz_en: 400.0, sutunlar: vec![(Sutun::Boyut, 100.0), (Sutun::Tarih, 150.0), (Sutun::Tur, 120.0)] };
+        let d = Durum { en: 1000.0, boy: 700.0, kapli: true, karo: true, simge: 3, onizleme: false, yan: false, ikinci: Some(r"D:\".into()), sekmeler: vec![r"C:\a".into(), r"C:\b".into()], secili: 1, oniz_en: 400.0, sutunlar: vec![(Sutun::Boyut, 100.0), (Sutun::Tarih, 150.0), (Sutun::Tur, 120.0)] };
         assert_eq!(Durum::coz(&d.yaz()), d);
         // kaydedilmeyen sekmeler (Bu bilgisayar, FTP) seçili sırasını bozmaz
         let y = Durum { sekmeler: vec![yol::PC.into(), r"C:\a".into(), "ftp://s".into(), r"C:\b".into()], secili: 3, ..d.clone() };

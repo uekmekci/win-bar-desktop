@@ -15,7 +15,16 @@ pub fn boy(a: &ayarlar::Ayarlar) -> f32 { (if a.hava { hava_boyu(a.hava_dar) } e
 fn not_satiri(c: &mut Ciz, k: Kutu) {
     let t = t();
     let (zil, soz, sag) = super::not::ozet();
-    let k = k.ic2(8.0, 5.0);
+    let mut k = k.ic2(8.0, 5.0);
+    // takvim düğmesi: bir takvim yaprağı, üstünde bugünün günü
+    let tk = k.sag(k.h + 4.0); k.sag(4.0);
+    let te = c.bolge_ayrinti(kimlik("takvim"), tk, Imlec::El, true, "Takvim", Rol::Dugme);
+    let tg = c.gec(kimlik("takvim-g"), te.uzerinde); c.dolgu(tk, 12.0, t.uzeri.alfa(tg));
+    if te.tik { birazdan(super::takvim::degistir) }
+    let yp = c.px_kutu(tk.ortala(22.0, 22.0));
+    c.cerceve(yp, 6.0, t.soluk.karis(t.yazi, tg), 1.5); c.dolgu(kutu(yp.x + 4.0, yp.y + 5.5, yp.w - 8.0, 1.5), 0.75, t.vurgu);
+    c.yazi(kutu(yp.x, yp.y + 6.0, yp.w, yp.h - 6.0), &super::veri::ayin_gunu(super::not::yerel(super::not::simdi()).0).to_string(), yz(10.0).kalin(700).orta().renk(t.yazi));
+    bilesen::halka(c, &te, 12.0);
     let e = c.bolge_ayrinti(kimlik("notlar"), k, Imlec::El, true, &format!("Notlar: {soz}{}{sag}", if sag.is_empty() { "" } else { ", " }), Rol::Dugme);
     let g = c.gec(kimlik("notlar-g"), e.uzerinde); c.dolgu(k, 12.0, t.uzeri.alfa(g));
     if e.tik { birazdan(super::not_panel::degistir) }

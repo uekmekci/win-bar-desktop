@@ -12,12 +12,13 @@ const BOLUMLER: [(Bolum, &str, Simge); 6] = [(Bolum::Gorunum, "Görünüm", simg
 const CUBUK: Simge = simge::Simge("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 16h8");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum S { Ton, Klasorler, Canli, Stil, Konum, Saydam, Gosterge, BarSaat, Cizgi, Parca, SaatStil, SaatBoyut, Hava, HavaEn, Sehir, Notlar, Acilis, Cubuk, Gezgin, Kisayol, Sifirla, Kaldir, Surum, Guncelle, Klasor, Baglar }
+enum S { Ton, Kagit, Klasorler, Canli, Stil, Konum, Saydam, Gosterge, BarSaat, Cizgi, Parca, ParcaSabit, SaatStil, SaatBoyut, Hava, HavaEn, Sehir, Notlar, Acilis, Cubuk, Gezgin, Kisayol, Sifirla, Kaldir, Surum, Guncelle, Klasor, Baglar }
 use S::*;
 /// (ayar, bölüm, ad, açıklama, aramada bulunacağı başka sözler)
-const L: [(S, Bolum, &str, &str, &str); 26] = [
+const L: [(S, Bolum, &str, &str, &str); 28] = [
     (Ton, Bolum::Gorunum, "Renk", "Barın ve panellerin tonu. Duvar kâğıdından seçilirse kâğıt değişince o da değişir.", "tema palet koyu duvar kâğıdı"),
-    (Klasorler, Bolum::Gorunum, "Klasörler", "Dosyalar'daki, aramadaki ve bardaki klasörler böyle görünür. Kendine özel simgesi olan klasör Dosyalar'da onu korur.", "klasör simge ikon tasarım windows"),
+    (Kagit, Bolum::Gorunum, "Duvar kâğıdı", "Kendi çizdiğimiz kâğıtlar. Seçtiğin, ekranının boyunda çizilir ve Windows'un duvar kâğıdı olur; renk duvar kâğıdından seçiliyse bar ve paneller de ona uyar.", "arka plan wallpaper resim masaüstü manzara"),
+    (Klasorler, Bolum::Gorunum, "Klasörler", "Dosyalar'daki, aramadaki, bardaki ve masaüstündeki klasörler böyle görünür; Windows Gezgini de aynı simgeyi kullanır. Kendine özel simgesi olan klasör onu korur.", "klasör simge ikon tasarım windows"),
     (Canli, Bolum::Gorunum, "Canlandırmalar", "Kapalıyken paneller beklemeden açılır; yavaş bilgisayarda ferahlatır.", "animasyon hareket efekt hız"),
     (Stil, Bolum::Bar, "Bar stili", "Cam duvar kâğıdını hafifçe geçirir, buzlu bulanıklaştırır, şeffafta yalnız çizgi ve simgeler kalır. Çok açık bir duvar kâğıdında gövde, yazılar okunsun diye koyulaşır.", "cam şeffaf buzlu bulanık"),
     (Konum, Bolum::Bar, "Barın yeri", "Paneller de o kenardan açılır.", "konum alt üst sol sağ"),
@@ -26,6 +27,7 @@ const L: [(S, Bolum, &str, &str, &str); 26] = [
     (BarSaat, Bolum::Bar, "Barda saat", "Masaüstü saati bir pencerenin altında kalınca saat bara geçebilir.", "zaman"),
     (Cizgi, Bolum::Bar, "Ufuk çizgisi hep görünsün", "Tam boy pencerede bar çekilir, yalnız ışıklı çizgisi ekranın kenarında kalır.", "gizle çekil ışık"),
     (Parca, Bolum::Bar, "Çalan parça", "Bir şey çalarken ekranın üst kenarında ince bir şerit görünür.", "müzik medya şarkı"),
+    (ParcaSabit, Bolum::Bar, "Şeridi sabitle", "Çalan parça şeridi tam boy pencerede de yerinde kalır. Ekrandan yer ayırmaz, pencerenin üstünde yüzer. Kapalıyken imleci ekranın tepesinde bekletince iner.", "banner müzik iğnele yüzer hep görünsün"),
     (SaatStil, Bolum::Saat, "Masaüstü saati", "Hepsi şu anı gösterir. Güneş, rakamların arkasından gerçek yerinde geçer.", "analog saniye halka dikey ufuk kalın gizli"),
     (SaatBoyut, Bolum::Saat, "Saatin boyu", "", "büyük küçük orta"),
     (Hava, Bolum::Hava, "Hava kartı", "Masaüstünün sağ üst köşesinde durur; tıklayınca 14 günlük tahmin açılır.", "sıcaklık derece"),
@@ -255,6 +257,15 @@ impl AyarGorunum {
         let t = t();
         match s {
             Ton => self.renk_ciz(c, a, ay),
+            Kagit => {
+                let l: Vec<(&str, u8)> = crate::duvarlar::KAGITLAR.iter().enumerate().map(|(i, k)| (k.0, i as u8 + 1)).collect();
+                // köşeler zeminin rengiyle yuvarlanır (çizim kutuya kırpılır, kutu köşelidir)
+                if let Some(v) = Self::karolar(c, a, s, 132.0, 0.5625, &l, ay.kagit, |c, k, v| { crate::duvarlar::ciz(c, k, v); c.cerceve(k.ic(-5.0), 17.0, t.panel, 10.0) }) {
+                    let posta = c.p.posta::<AyarGorunum>();
+                    crate::duvarlar::uygula(v, move |oldu| posta.gonder(move |g, _| { g.hata = (!oldu).then_some(Kagit); if oldu { ayarlar::degistir(|a| a.kagit = v) } }));
+                }
+                if self.hata == Some(Kagit) { Self::not(c, a, "Duvar kâğıdı değiştirilemedi. Windows bu ayarı yönetiyor olabilir.", t.uyari) }
+            }
             Klasorler => {
                 let w = self.klasor_simgesi.clone();
                 if let Some(v) = Self::karolar(c, a, s, 92.0, 0.72, &klasor::STILLER, ay.klasor, |c, k, v| {
@@ -285,6 +296,7 @@ impl AyarGorunum {
             BarSaat => if let Some(v) = Self::secim_satiri(c, a, s, &["Gerekince", "Her zaman", "Hiç"], ay.bar_saat as usize) { ayarlar::degistir(|a| a.bar_saat = v as u8) },
             Cizgi => if let Some(v) = Self::anahtar_satiri(c, a, s, ay.cizgi) { ayarlar::degistir(|a| a.cizgi = v) },
             Parca => if let Some(v) = Self::anahtar_satiri(c, a, s, ay.parca) { ayarlar::degistir(|a| a.parca = v) },
+            ParcaSabit => if let Some(v) = Self::anahtar_satiri(c, a, s, ay.parca_sabit) { ayarlar::degistir(|a| a.parca_sabit = v) },
             SaatStil => {
                 let l = [("Ufuk", 0), ("Kalın", 1), ("Saniyeli", 3), ("Analog", 4), ("Dikey", 5), ("Halka", 6), ("Gizli", 2)];
                 if let Some(v) = Self::karolar(c, a, s, 132.0, 0.68, &l, ay.saat_stil, |c, k, v| { masa::duvar_ciz(c, k, 12.0, ay); c.dolgu(k, 12.0, Renk::SIYAH.alfa(0.22)); masa::saat_ciz(c, k, v, k.h * if matches!(v, 0 | 1) { 0.36 } else if v == 3 { 0.29 } else { 0.38 }) }) { ayarlar::degistir(|a| a.saat_stil = v) }
@@ -324,7 +336,7 @@ impl AyarGorunum {
             }
             Sifirla => if self.emin_satiri(c, a, s, "Döndür…", "Evet, döndür") {
                 // yeni kurulumun ayarları; görev çubuğu seçimi Windows'la ilgilidir, kalır
-                ayarlar::degistir(|a| *a = Ayarlar { duvar: a.duvar, cubuk_gizle: a.cubuk_gizle, ..Ayarlar::eskiden("", "", olcum::pil().is_some()) });
+                ayarlar::degistir(|a| *a = Ayarlar { duvar: a.duvar, kagit: a.kagit, cubuk_gizle: a.cubuk_gizle, ..Ayarlar::eskiden("", "", olcum::pil().is_some()) });
                 (self.sehir, self.arama, self.renk_acik) = (String::new(), Arama::Yok, false); self.arama_no += 1
             },
             Kaldir => if self.emin_satiri(c, a, s, "Kaldır…", "Evet, kaldır") && !sinamada() { is(|| { let _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("--kaldir").spawn()); }) },
@@ -533,6 +545,8 @@ mod sinama {
         s.tikla("Çam"); assert_eq!(al().renk, Some(Renk::h(0x1B3F2F))); s.tikla("Duvar kâğıdından"); assert!(al().renk.is_none());
         s.tikla("Canlandırmalar"); assert!(!al().canli);
         for (ad, n) in klasor::STILLER.iter().rev().filter(|x| x.0 != "Çizgi").chain([&("Çizgi", 5)]) { s.tikla(ad); assert_eq!(al().klasor, *n, "{ad}") } s.tikla("Windows");
+        // duvar kâğıdı: seçilen çizilip Windows'a verilir (sınamada sisteme dokunulmaz), bitince seçili görünür
+        for (ad, n) in [("Günbatımı", 3), ("Buz", 20)] { s.tikla(ad); dongu::pompala(5); assert_eq!(al().kagit, n, "{ad}") }
         // kendi rengi: alandan, koddan, okunaklılık
         s.tikla("Kendi rengin"); let k = s.bul("Ton ve doygunluk").unwrap(); s.surukle((k.x + 5.0, k.y + 5.0), (k.x + k.w * 0.5, k.y + 10.0));
         let h = al().renk.unwrap().oklch(); assert!((h.2 - 180.0).abs() < 25.0, "{h:?}");
@@ -541,7 +555,7 @@ mod sinama {
         s.tikla("Ton ve doygunluk"); let e = al().renk; s.t(VK_TAB); s.tus(VK_TAB, false, true, false); s.t(VK_RIGHT); assert_ne!(al().renk, e, "alan ok tuşlarıyla");
         s.tikla("Bar");
         for (ad, f) in [("Buzlu", Ayarlar { bar: 2, ..al() }), ("Solda", Ayarlar { bar: 2, konum: 2, ..al() }), ("Bellek", Ayarlar { bar: 2, konum: 2, gosterge: 1, ..al() }), ("Her zaman", Ayarlar { bar: 2, konum: 2, gosterge: 1, bar_saat: 1, ..al() })] { s.tikla(ad); assert_eq!(al(), f, "{ad}") }
-        s.tikla("Ufuk çizgisi hep görünsün"); assert!(!al().cizgi); s.tikla("Çalan parça"); assert!(!al().parca);
+        s.tikla("Ufuk çizgisi hep görünsün"); assert!(!al().cizgi); s.tikla("Çalan parça"); assert!(!al().parca); s.tikla("Şeridi sabitle"); assert!(al().parca_sabit);
         let k = s.bul("Saydamlık").unwrap(); s.tikla_yer(k.x + k.w - 3.0, k.my()); assert_eq!(al().saydam, 0.9); s.t(VK_LEFT); assert!((al().saydam - 0.85).abs() < 0.001);
         s.tikla("Şeffaf"); assert!(!s.var("Saydamlık"), "şeffafta kaydırıcı yok");
         s.tikla("Saat"); for (ad, n) in [("Kalın", 1), ("Saniyeli", 3), ("Analog", 4), ("Dikey", 5), ("Halka", 6), ("Gizli", 2), ("Ufuk", 0)] { s.tikla(ad); assert_eq!(al().saat_stil, n) } s.tikla("Büyük"); assert_eq!(al().saat_boyut, 2);
@@ -557,7 +571,7 @@ mod sinama {
         // ilk haline döndürme sorar; vazgeçilince dokunmaz; Windows'la ilgili seçimlere dokunmaz
         ayarlar::degistir(|a| (a.cubuk_gizle, a.sehir) = (false, "İzmir".into())); let e = al();
         s.tikla("Döndür…"); assert_eq!(al(), e); s.tikla("Vazgeç"); assert_eq!(al(), e); s.tikla("Döndür…"); s.kaydet(Path::new("target/ayar-sifirla.png"), None); s.tikla("Evet, döndür");
-        let y = al(); assert_eq!(y, Ayarlar { duvar: e.duvar, cubuk_gizle: false, gosterge: y.gosterge, ..Default::default() }); assert!(s.var("Döndür…")); s.tikla("Hava"); assert!(!s.var("Şehri sil"), "kutu da boşalır");
+        let y = al(); assert_eq!(y, Ayarlar { duvar: e.duvar, kagit: 20, cubuk_gizle: false, gosterge: y.gosterge, ..Default::default() }); assert!(s.var("Döndür…")); s.tikla("Hava"); assert!(!s.var("Şehri sil"), "kutu da boşalır");
         kapat(s);
     }
     #[test] fn guncelleme() {

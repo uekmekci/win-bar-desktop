@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 const SATIR: f32 = 32.0;
 const BASLIK: f32 = 30.0;
-const KARO: (f32, f32) = (132.0, 158.0);
+/// Karo görünümünün simge boyları: küçük, orta, büyük, çok büyük.
+pub const SIMGE: [f32; 4] = [56.0, 96.0, 144.0, 208.0];
+fn karo(b: u8) -> (f32, f32) { let s = SIMGE[b.min(3) as usize]; ((s + 36.0).max(108.0), s + 62.0) }
 const SURUCU: (f32, f32) = (300.0, 84.0);
 const KENAR: f32 = 10.0;
 
@@ -56,7 +58,7 @@ impl Gezgin {
         if sutunlar.is_empty() { k.ust(6.0); }
         let y = self.bolme(sag);
         let ic = kutu(k.x + KENAR, k.y, k.w - 2.0 * KENAR, k.h);
-        let hucre = if pc { SURUCU } else { KARO };
+        let hucre = if pc { SURUCU } else { karo(self.simge_boy) };
         let sutun = if pc || self.karo { ((ic.w / hucre.0) as usize).max(1) } else { 1 };
         let iz = Izgara { k: ic, sutun, w: if pc { (ic.w / sutun as f32).min(420.0) } else { ic.w / sutun as f32 }, h: if pc || self.karo { hucre.1 } else { SATIR }, adet: y.gor.len() };
         let id = kimlik(("liste-kay", sag));
@@ -226,7 +228,7 @@ impl Gezgin {
     }
 
     /// İndirilenler, Müzik… klasörünün işareti (kendi çizimimizin üstüne konur).
-    pub fn bilinen_simge(&self, tam: &str) -> Option<Simge> { self.yerler.hizli.iter().find(|x| yol::ayni(&x.1, tam)).map(|x| x.2) }
+    pub fn bilinen_simge(&self, tam: &str) -> Option<Simge> { self.yerler.hizli.iter().map(|x| (&x.1, x.2)).chain(self.yerler.ozel.iter().map(|x| (&x.0, x.1))).find(|x| yol::ayni(x.0, tam)).map(|x| x.1) }
     /// Satırın simgesi; gelmediyse yerini çizgi simge tutar.
     fn simge_ciz(&mut self, c: &mut Ciz, sag: bool, k: Kutu, s: &Satir, opak: f32) {
         let px = basamak(k.w * c.olcek);
@@ -255,7 +257,7 @@ impl Gezgin {
                     let (ad, suz) = (yol::ad(&s.ad).to_string(), if y.arama.as_ref().is_some_and(|a| !a.icerik) { y.arama.as_ref().map(|a| a.metin.clone()).unwrap_or_default() } else { y.suz.clone() });
                     let w = self.ad_yaz(c, b, &ad, &suz, yz(13.0).renk(t.yazi.alfa(opak)));
                     // aramada bulunan öğenin bulunduğu alt klasör
-                    if self.bolme(sag).arama.is_some() { let y = self.bolme(sag); let u = yol::ust(&s.tam(&y.yol)); if u.len() > y.yol.len() { b.sol(w + 12.0); let g = u.get(y.yol.trim_end_matches('\\').len()..).unwrap_or("").trim_start_matches('\\').to_string(); c.yazi(b, &g, yz(12.0).renk(t.soluk.alfa(0.8))); } }
+                    if self.bolme(sag).arama.is_some() { let y = self.bolme(sag); let u = yol::ust(&s.tam(&y.yol)); if u.len() > y.yol.len() || y.yol == yol::PC { b.sol(w + 12.0); let g = if y.yol == yol::PC { u } else { u.get(y.yol.trim_end_matches('\\').len()..).unwrap_or("").trim_start_matches('\\').to_string() }; c.yazi(b, &g, yz(12.0).renk(t.soluk.alfa(0.8))); } }
                 }
                 Sutun::Tarih => { c.yazi(b, &bicim::tarih(s.tarih), soluk); }
                 Sutun::Tur => { let m = self.tur_metni(c, sag, s); c.yazi(b, &m, soluk); }
@@ -303,14 +305,15 @@ impl Gezgin {
     fn karo_ciz(&mut self, c: &mut Ciz, sag: bool, h: Kutu, s: &Arc<Satir>, adlanan: bool) {
         let t = t();
         let opak = if s.oz & GIZLI != 0 { 0.55 } else { 1.0 };
-        let r = kutu(h.mx() - 48.0, h.y + 12.0, 96.0, 96.0);
+        let b = SIMGE[self.simge_boy.min(3) as usize];
+        let r = kutu(h.mx() - b / 2.0, h.y + 12.0, b, b);
         let yer = self.bolme(sag).yol.clone();
-        let px = (96.0 * c.olcek).round() as u32;
+        let px = (b * c.olcek).round() as u32;
         match self.simgeler.kucuk(s, &yer, px) {
             Some(k) => { let o = (r.w * c.olcek / k.en as f32).min(r.h * c.olcek / k.boy as f32).min(1.0); let b = c.px_kutu(r.ortala(k.en as f32 * o / c.olcek, k.boy as f32 * o / c.olcek)); let b = Kutu { y: c.px(r.alt_y() - b.h), ..b }; if b.w > 40.0 && b.h > 40.0 { c.resim_kapla(b, 6.0, &k, opak) } else { c.resim(b, &k, opak) } }
-            None => self.simge_ciz(c, sag, kutu(r.mx() - 40.0, r.alt_y() - 80.0, 80.0, 80.0), s, opak),
+            None => self.simge_ciz(c, sag, c.px_kutu(kutu(r.mx() - b * 5.0 / 12.0, r.alt_y() - b * 5.0 / 6.0, b * 5.0 / 6.0, b * 5.0 / 6.0)), s, opak),
         }
-        let y = kutu(h.x + 8.0, h.y + 114.0, h.w - 16.0, 34.0);
+        let y = kutu(h.x + 8.0, h.y + b + 18.0, h.w - 16.0, 34.0);
         if adlanan { return self.ad_kutusu(c, sag, kutu(h.x + 4.0, y.y - 3.0, h.w - 8.0, 26.0)) }
         c.yazi(y, yol::ad(&s.ad), yz(12.0).orta().ustte().renk(t.yazi.alfa(opak)).sar(16.0));
     }

@@ -12,7 +12,7 @@ impl Surucu {
     pub fn dolu(&self) -> Option<f32> { (self.toplam > 0).then(|| 1.0 - (self.bos as f64 / self.toplam as f64).min(1.0) as f32) }
 }
 #[derive(Default)]
-pub struct Yerler { pub hizli: Vec<(String, String, Simge)>, pub suruculer: Vec<Surucu>, /** (ad, yol, ayrıntı) */ pub ag: Vec<(String, String, String)>, pub sik: Vec<String>, /** klasörü şu an yok: gösterilmez, dosyada kalır */ pub sik_yok: Vec<String>, pub(super) bilet: u64 }
+pub struct Yerler { pub hizli: Vec<(String, String, Simge)>, /** Windows'un kendi simgesini verdiği öbür klasörler (Kişiler, Bağlantılar, OneDrive…) ve işaretleri */ pub ozel: Vec<(String, Simge)>, pub suruculer: Vec<Surucu>, /** (ad, yol, ayrıntı) */ pub ag: Vec<(String, String, String)>, pub sik: Vec<String>, /** klasörü şu an yok: gösterilmez, dosyada kalır */ pub sik_yok: Vec<String>, pub(super) bilet: u64 }
 
 pub fn bilinen(k: &GUID) -> Option<String> { unsafe { let p = SHGetKnownFolderPath(k, KF_FLAG_DONT_VERIFY, None).ok()?; let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s } }
 /// Kullanıcının ev klasörü (kayıtlı sekme yokken açılır).
@@ -44,13 +44,14 @@ impl Gezgin {
         is(move || {
             use simge::*;
             let hizli: Vec<_> = [("Masaüstü", &FOLDERID_Desktop, MASAUSTU), ("İndirilenler", &FOLDERID_Downloads, INDIR), ("Belgeler", &FOLDERID_Documents, BELGE), ("Resimler", &FOLDERID_Pictures, RESIM), ("Müzik", &FOLDERID_Music, MUZIK), ("Videolar", &FOLDERID_Videos, FILM)].into_iter().filter_map(|(a, k, s)| Some((a.to_string(), bilinen(k).filter(|y| ag_surucusu(y) || var_esz(y))?, s))).collect();
+            let ozel: Vec<(String, Simge)> = [(&FOLDERID_Profile, KISI), (&FOLDERID_Contacts, KISILER), (&FOLDERID_Favorites, YILDIZ), (&FOLDERID_Links, BAG), (&FOLDERID_SavedGames, OYUN), (&FOLDERID_SavedSearches, ARA), (&FOLDERID_SkyDrive, BULUT), (&FOLDERID_Objects3D, KUTU), (&FOLDERID_CameraRoll, KAMERA), (&FOLDERID_Screenshots, FOTO), (&FOLDERID_UserProfiles, KISILER), (&FOLDERID_Public, KISILER), (&FOLDERID_PublicDesktop, MASAUSTU), (&FOLDERID_PublicDocuments, BELGE), (&FOLDERID_PublicDownloads, INDIR), (&FOLDERID_PublicMusic, MUZIK), (&FOLDERID_PublicPictures, RESIM), (&FOLDERID_PublicVideos, FILM), (&FOLDERID_Fonts, YAZI)].into_iter().filter_map(|(k, s)| Some((bilinen(k)?, s))).collect();
             // ağdaki ya da takılı olmayan yerin varlığı sorulmaz: bekletebilir
             let yok: Vec<String> = sik.into_iter().filter(|y| !yol::sanal(y) && !ag_surucusu(y) && !var_esz(y)).collect();
             let m = unsafe { GetLogicalDrives() };
             let l: Vec<(String, u32)> = (0..26).filter(|i| m >> i & 1 == 1).map(|i| { let y = format!("{}:\\", (b'A' + i) as char); let t = unsafe { GetDriveTypeW(&HSTRING::from(&y)) }; (y, t) }).collect();
             posta.gonder(move |g, p| {
                 if g.yerler.bilet != b { return }
-                (g.yerler.hizli, g.yerler.sik_yok) = (hizli, yok);
+                (g.yerler.hizli, g.yerler.ozel, g.yerler.sik_yok) = (hizli, ozel, yok);
                 let eski = std::mem::take(&mut g.yerler.suruculer);
                 g.yerler.suruculer = l.iter().filter_map(|(y, t)| eski.iter().find(|s| s.yol == *y).cloned().or_else(|| matches!(*t, DRIVE_FIXED | DRIVE_REMOTE).then(|| Surucu { yol: y.clone(), ag: *t == DRIVE_REMOTE, ..Default::default() }))).collect();
                 g.pc_yenile(p);

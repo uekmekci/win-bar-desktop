@@ -7,7 +7,7 @@ use std::{io::{BufRead, Read, Write}, sync::{Arc, Mutex, atomic::{AtomicU8, Orde
 use windows::{Foundation::{IAsyncOperation, IAsyncOperationWithProgress, TypedEventHandler}, Media::Control::*, Storage::Streams::*, Win32::System::Com::*, core::RuntimeType};
 
 #[derive(Clone, Debug, Default)]
-pub struct MedyaDurum { pub baslik: String, pub sanatci: String, pub kapak: Option<Resim>, pub caliyor: bool, pub konum: f32, pub sure: f32, /** `konum`un ölçüldüğü an (`zaman()`) */ pub an: f64 }
+pub struct MedyaDurum { pub baslik: String, pub sanatci: String, pub kapak: Option<Resim>, pub caliyor: bool, pub konum: f32, pub sure: f32, /** `konum`un ölçüldüğü an (`zaman()`) */ pub an: f64, /** çalan programın uygulama kimliği ya da exe adı */ pub kaynak: String }
 impl MedyaDurum { pub fn simdi(&self, z: f64) -> f32 { let k = self.konum + if self.caliyor { (z - self.an) as f32 } else { 0.0 }; if self.sure > 0.0 { k.min(self.sure) } else { k } } }
 
 // ---------- kabuk tarafı
@@ -32,7 +32,7 @@ fn isle(k: Kare, kapak: &mut Option<Resim>) {
         Kare::Kapak(r) => *kapak = r,
         Kare::Yok => yay(|| None),
         Kare::Canli => {}
-        Kare::Durum(d) => { let (kapak, t) = (kapak.clone(), Instant::now()); yay(move || Some(MedyaDurum { baslik: d.baslik, sanatci: d.sanatci, kapak, caliyor: d.caliyor, konum: d.konum, sure: d.sure, an: zaman() - t.elapsed().as_secs_f64() })) }
+        Kare::Durum(d) => { let (kapak, t) = (kapak.clone(), Instant::now()); yay(move || Some(MedyaDurum { baslik: d.baslik, sanatci: d.sanatci, kapak, caliyor: d.caliyor, konum: d.konum, sure: d.sure, an: zaman() - t.elapsed().as_secs_f64(), kaynak: d.kaynak })) }
     }
 }
 fn gonder(s: String) {
@@ -76,13 +76,13 @@ fn surdur() {
 
 // ---------- kareler: tür (1), uzunluk (4), içerik
 #[derive(Clone, Debug, PartialEq, Default)]
-struct Ham { baslik: String, sanatci: String, caliyor: bool, konum: f32, sure: f32 }
+struct Ham { baslik: String, sanatci: String, caliyor: bool, konum: f32, sure: f32, kaynak: String }
 #[derive(Debug, PartialEq)]
 enum Kare { Durum(Ham), Kapak(Option<Resim>), Yok, Canli }
 fn kare_yaz(k: &Kare) -> Vec<u8> {
     let (tur, mut v) = match k { Kare::Durum(_) => (b'D', vec![]), Kare::Kapak(_) => (b'K', vec![]), Kare::Yok => (b'Y', vec![]), Kare::Canli => (b'C', vec![]) };
     match k {
-        Kare::Durum(d) => { v.push(d.caliyor as u8); v.extend(d.konum.to_le_bytes()); v.extend(d.sure.to_le_bytes()); v.extend((d.baslik.len() as u32).to_le_bytes()); v.extend(d.baslik.as_bytes()); v.extend(d.sanatci.as_bytes()); }
+        Kare::Durum(d) => { v.push(d.caliyor as u8); v.extend(d.konum.to_le_bytes()); v.extend(d.sure.to_le_bytes()); v.extend((d.baslik.len() as u32).to_le_bytes()); v.extend((d.sanatci.len() as u32).to_le_bytes()); v.extend(d.baslik.as_bytes()); v.extend(d.sanatci.as_bytes()); v.extend(d.kaynak.as_bytes()); }
         Kare::Kapak(Some(r)) => { v.extend(r.en.to_le_bytes()); v.extend(r.boy.to_le_bytes()); v.extend(r.veri.iter()); }
         _ => {}
     }
@@ -100,7 +100,7 @@ fn kare_oku(g: &mut impl Read) -> std::io::Result<Kare> {
     let mut v = vec![0u8; n];
     g.read_exact(&mut v)?;
     Ok(match b[0] {
-        b'D' => { let y = u32_(&v, 9)? as usize; let m = |x: Option<&[u8]>| x.map(|x| String::from_utf8_lossy(x).into_owned()).ok_or_else(bozuk); Kare::Durum(Ham { caliyor: v[0] != 0, konum: f32::from_bits(u32_(&v, 1)?), sure: f32::from_bits(u32_(&v, 5)?), baslik: m(v.get(13..13 + y))?, sanatci: m(v.get(13 + y..))? }) }
+        b'D' => { let (y, s) = (u32_(&v, 9)? as usize, u32_(&v, 13)? as usize); let s = y.checked_add(s).ok_or_else(bozuk)?; let m = |x: Option<&[u8]>| x.map(|x| String::from_utf8_lossy(x).into_owned()).ok_or_else(bozuk); Kare::Durum(Ham { caliyor: v[0] != 0, konum: f32::from_bits(u32_(&v, 1)?), sure: f32::from_bits(u32_(&v, 5)?), baslik: m(v.get(17..17 + y))?, sanatci: m(v.get(17 + y..17 + s))?, kaynak: m(v.get(17 + s..))? }) }
         b'K' if n == 0 => Kare::Kapak(None),
         b'K' => { let (e, h) = (u32_(&v, 0)?, u32_(&v, 4)?); if (e as usize).checked_mul(h as usize).and_then(|p| p.checked_mul(4)) != Some(n - 8) { return Err(bozuk()) } Kare::Kapak(Some(Resim::yeni(e, h, v.split_off(8)))) }
         b'Y' => Kare::Yok, b'C' => Kare::Canli,
@@ -230,7 +230,7 @@ fn oku(g: mpsc::Sender<Mesaj>, a: mpsc::Receiver<Mesaj>) -> Option<()> {
                     let caliyor = adaylar[i].durum == CALIYOR || adaylar[i].durum == DEGISIYOR && son.as_ref().is_some_and(|s| s.caliyor);
                     let hiz = bilgi.and_then(|b| b.PlaybackRate().ok()).and_then(|r| r.Value().ok()).unwrap_or(1.0);
                     let (k, sure) = o.GetTimelineProperties().and_then(|t| Ok(konum(t.StartTime()?.duration, t.EndTime()?.duration, t.Position()?.duration, t.LastUpdatedTime()?.universal_time, simdi_100ns(), caliyor, hiz))).unwrap_or_default();
-                    let y = Ham { baslik: parca.0.clone(), sanatci: parca.1.clone(), caliyor, konum: k, sure };
+                    let y = Ham { baslik: parca.0.clone(), sanatci: parca.1.clone(), caliyor, konum: k, sure, kaynak: secili.clone() };
                     // aynı şeyi iki kez söyleme: olaylar her tıklamada iki üç kez gelir
                     let ayni = son.as_ref().is_some_and(|s| { let beklenen = s.konum + if s.caliyor { son_an.elapsed().as_secs_f32() } else { 0.0 }; Ham { konum: k, ..s.clone() } == y && (beklenen - k).abs() < 1.2 });
                     if !ayni { yaz(&Kare::Durum(y.clone()))?; (son, son_an, yok) = (Some(y), Instant::now(), false) }
@@ -271,7 +271,7 @@ fn kapak(k: &IRandomAccessStreamReference) -> Option<Resim> {
 mod sinama {
     use super::*;
     #[test] fn kareler() {
-        let d = Ham { baslik: "Uzun İnce Bir Yoldayım".into(), sanatci: "Âşık Veysel".into(), caliyor: true, konum: 61.5, sure: 240.0 };
+        let d = Ham { baslik: "Uzun İnce Bir Yoldayım".into(), sanatci: "Âşık Veysel".into(), caliyor: true, konum: 61.5, sure: 240.0, kaynak: "Chrome".into() };
         let r = Resim::yeni(2, 1, vec![1, 2, 3, 4, 5, 6, 7, 8]);
         let b = [kare_yaz(&Kare::Kapak(Some(r))), kare_yaz(&Kare::Durum(d.clone())), kare_yaz(&Kare::Kapak(None)), kare_yaz(&Kare::Yok), kare_yaz(&Kare::Canli)].concat();
         let mut g = &b[..];

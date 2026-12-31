@@ -124,6 +124,11 @@ if ($bolum -match 'kullan') {
     Olsun 'hatırlatıcı kartı zamanında geldi' 90 { [U]::OgeVar('Soru', '10 dk ertele') }; Yaz "  kurulan $($z.ToString('HH:mm')), gelen $((Get-Date).ToString('HH:mm:ss'))"; Bekle 500; Resim 'hatirlatici'
     Tikla 'Soru' 'Tamam'; Olsun 'kart kapandı' 4 { -not (Acik 'Soru') }; Olsun 'hatırlatıcı düştü' 4 { (Get-Content "$ev\notlar.txt" -Raw -Encoding UTF8) -match '^\d+\t0\t0\t0\t' }
   }
+  Adim 'takvim' {
+    Kucult; Tikla 'Hava' 'Takvim'; Olsun 'takvim açıldı' 4 { Acik 'Takvim' }; Bekle 700; Resim 'takvim'; [U]::Agac('Takvim')
+    Olsun 'bugüne not eklenebiliyor' 2 { [U]::OgeVar('Takvim', 'Bu güne not ekle') }; Tikla 'Takvim' 'Sonraki ay'; Bekle 400; Olsun 'başka ayda Bugün düğmesi var' 2 { [U]::OgeVar('Takvim', 'Bugün') }
+    [U]::Tus('esc'); Olsun 'takvim kapandı' 3 { -not (Acik 'Takvim') }
+  }
   Adim 'ayarlar' {
     Bar-Menusu; Tikla 'Menü' 'Ayarlar'; Olsun 'ayarlar açıldı' 5 { Acik 'Ayarlar' }; Bekle 800; Bar-Ortmuyor 'Ayarlar'
     foreach ($s in 'Görünüm', 'Saat', 'Hava', 'Sistem', 'Hakkında', 'Bar') { Tikla 'Ayarlar' $s; Bekle 700; Resim "ayarlar $s"; [U]::Agac('Ayarlar') }
@@ -131,6 +136,12 @@ if ($bolum -match 'kullan') {
       Tikla 'Ayarlar' $y; Olsun "bar $y" 4 { $r = ([U]::Bul($BAR)).r; switch ($y) { 'Üstte' { $r.T -le 1 -and $r.En -gt $r.Boy } 'Altta' { $r.B -ge $boy - 1 -and $r.En -gt $r.Boy } 'Solda' { $r.L -le 1 -and $r.Boy -gt $r.En } 'Sağda' { $r.Rr -ge $en - 1 -and $r.Boy -gt $r.En } } }
       Bekle 600; Resim "bar $y"
     }
+    # kendi duvar kâğıdımız ve klasör simgemiz Windows'a gerçekten veriliyor, "Windows" seçilince simge geri alınıyor
+    $si = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'; function Simge3 { "$((Get-ItemProperty $si -ErrorAction SilentlyContinue).'3')" }
+    Tikla 'Ayarlar' 'Ayar ara'; [U]::Metin('wallpaper'); Bekle 600; Tikla 'Ayarlar' 'Okyanus'
+    Olsun 'duvar kâğıdı bizimki oldu' 20 { "$((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" -match 'duvar\\kagit-9-\d+x\d+\.png$' }; Bekle 1500; Resim 'duvar kagidi'
+    [U]::Tus('ctrl+a'); [U]::Metin('klasörler'); Bekle 600; Tikla 'Ayarlar' 'Mavi'; Olsun 'klasör simgesi Windows''a verildi' 10 { (Simge3) -match 'klasor-3-.*\.ico$' -and (Test-Path (Simge3)) }
+    Tikla 'Ayarlar' 'Windows'; Olsun 'klasör simgesi geri alındı' 10 { -not (Simge3) }; [U]::Tus('esc'); Bekle 400
     Tikla $BAR 'Uygulamalar'; Olsun 'başlatıcı açıldı' 3 { Acik 'Başlatıcı' }; [U]::Tus('esc'); Olsun 'başlatıcı kapandı' 3 { -not (Acik 'Başlatıcı') }
     Odak-Doner 'Ayarlar arkada açıkken'; $a = [U]::Bul('Ayarlar'); if ($a) { [void][U]::SetForegroundWindow($a.h); Bekle 500 }
     # bembeyaz duvar kâğıdı: saydam barın yazıları okunur kalmalı

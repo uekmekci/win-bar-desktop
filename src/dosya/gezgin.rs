@@ -23,7 +23,7 @@ pub struct Gezgin {
     pub ikinci: Option<Yer>, pub cift: bool, pub sagda: bool,
     pub kapananlar: Vec<String>,
     pub yerler: Yerler, pub simgeler: Simgeler, pub oniz: Onizleme,
-    pub karo: bool, pub oniz_acik: bool, pub yan_acik: bool, pub gizli: bool, pub icerik: bool,
+    pub karo: bool, /** karo görünümünde simge boyu (`liste::SIMGE` sırası) */ pub simge_boy: u8, pub oniz_acik: bool, pub yan_acik: bool, pub gizli: bool, pub icerik: bool,
     pub adres: Option<Adres>, pub isler: Vec<Suren>, pub bildirim: Option<Bildirim>, pub sorular: VecDeque<Soru>,
     pub sutunlar: Vec<(Sutun, f32)>, pub oniz_en: f32,
     pub yazma: (String, f64), pub ekler: (bool, bool),
@@ -38,13 +38,13 @@ pub struct Gezgin {
     /// "Durdur ve kapat" dendi: işler bitince kapanır.
     pub kapaniyor: bool, /** kapanma ya da vazgeçme sırası: eskiyen zamanlayıcı süreci bitirmesin */ pub cikis: u32,
     pub odak_istek: Vec<OdakIstek>,
-    sayac: u64, olcu: (f32, f32), kayit: usize, sakla: Option<Durum>,
+    sayac: u64, olcu: (f32, f32), kayit: usize, sakla: Option<Durum>, /** yazı durulunca alt klasörlere bakacak zamanlayıcı */ ara_bekle: usize,
 }
 
 impl Gezgin {
     /// `acilan`: dışarıdan verilen klasör; yoksa son oturum.
     pub fn olustur(d: Durum, sik: Vec<String>, acilan: Option<String>) -> Gezgin {
-        let mut g = Gezgin { sekmeler: vec![], aktif: 0, ikinci: None, cift: false, sagda: false, kapananlar: vec![], yerler: Yerler { sik, ..Default::default() }, simgeler: Default::default(), oniz: Default::default(), karo: d.karo, oniz_acik: d.onizleme, yan_acik: d.yan, gizli: false, icerik: false, adres: None, isler: vec![], bildirim: None, sorular: Default::default(), sutunlar: d.sutunlar.clone(), oniz_en: d.oniz_en, yazma: Default::default(), ekler: (false, false), kement: None, sekme_surukle: None, surukleniyor: false, hedefler: vec![], ustunde: None, odak_kutu: Kutu::default(), soru_no: 0, baslik: String::new(), silinen: Default::default(), kapaniyor: false, cikis: 0, odak_istek: vec![], sayac: 0, olcu: (d.en, d.boy), kayit: 0, sakla: None };
+        let mut g = Gezgin { sekmeler: vec![], aktif: 0, ikinci: None, cift: false, sagda: false, kapananlar: vec![], yerler: Yerler { sik, ..Default::default() }, simgeler: Default::default(), oniz: Default::default(), karo: d.karo, simge_boy: d.simge, oniz_acik: d.onizleme, yan_acik: d.yan, gizli: false, icerik: false, adres: None, isler: vec![], bildirim: None, sorular: Default::default(), sutunlar: d.sutunlar.clone(), oniz_en: d.oniz_en, yazma: Default::default(), ekler: (false, false), kement: None, sekme_surukle: None, surukleniyor: false, hedefler: vec![], ustunde: None, odak_kutu: Kutu::default(), soru_no: 0, baslik: String::new(), silinen: Default::default(), kapaniyor: false, cikis: 0, odak_istek: vec![], sayac: 0, olcu: (d.en, d.boy), kayit: 0, sakla: None, ara_bekle: 0 };
         match acilan {
             Some(y) => { g.sekme_ekle(y); g.sakla = Some(d) }
             None => {
@@ -377,6 +377,11 @@ impl Gezgin {
     // ---------- arama
     pub fn suzuldu(&mut self, p: &Pencere) {
         let y = self.yer();
+        // açık klasör yazdıkça süzülür; yazı durulunca alt klasörlere de bakılır ("Bu bilgisayar"da bütün sürücülere)
+        sonra_iptal(self.ara_bekle);
+        let (posta, no, metin) = (p.posta::<Gezgin>(), y.no, y.suz.trim().to_string());
+        self.ara_bekle = if metin.chars().count() >= 2 && y.hazir && !self.icerik && (y.yol == yol::PC || !yol::liste(&y.yol) && !yol::ftp(&y.yol)) { sonra(600, move || posta.gonder(move |g, p| if g.yer().no == no && g.yer().suz.trim() == metin && g.yer().arama.as_ref().is_none_or(|a| a.metin != metin) { g.ara(p) })) } else { 0 };
+        let y = self.yer();
         if y.arama.is_some() { if y.suz.trim().is_empty() { self.aramadan_cik(p) } return }
         let no = y.no;
         self.yer_mut().kay = 0.0; self.yer_mut().kay_kur = true;
@@ -386,7 +391,7 @@ impl Gezgin {
         let (gizli, icerik, posta) = (self.gizli, self.icerik, p.posta::<Gezgin>());
         let y = self.yer();
         if y.suz.trim().is_empty() || !y.hazir { return }
-        if yol::liste(&y.yol) || yol::ftp(&y.yol) { return self.bildir("Alt klasör araması yalnız yerel ve ağ klasörlerinde yapılır; burada yazdıkça süzebilirsin".into(), false, p) }
+        if yol::liste(&y.yol) && y.yol != yol::PC || yol::ftp(&y.yol) { return self.bildir("Alt klasör araması yalnız yerel ve ağ klasörlerinde yapılır; burada yazdıkça süzebilirsin".into(), false, p) }
         let y = self.yer_mut();
         y.iptal.et();
         y.bilet += 1;
@@ -473,7 +478,7 @@ impl Gezgin {
 
     // ---------- durum
     pub fn durum(&self) -> Durum {
-        let mut d = Durum { en: self.olcu.0, boy: self.olcu.1, kapli: false, karo: self.karo, onizleme: self.oniz_acik, yan: self.yan_acik, ikinci: self.ikinci.as_ref().filter(|_| self.cift).map(|y| y.hedef().to_string()), sekmeler: self.sekmeler.iter().map(|y| y.hedef().to_string()).collect(), secili: self.aktif, oniz_en: self.oniz_en, sutunlar: self.sutunlar.clone() };
+        let mut d = Durum { en: self.olcu.0, boy: self.olcu.1, kapli: false, karo: self.karo, simge: self.simge_boy, onizleme: self.oniz_acik, yan: self.yan_acik, ikinci: self.ikinci.as_ref().filter(|_| self.cift).map(|y| y.hedef().to_string()), sekmeler: self.sekmeler.iter().map(|y| y.hedef().to_string()).collect(), secili: self.aktif, oniz_en: self.oniz_en, sutunlar: self.sutunlar.clone() };
         // dışarıdan tek klasör için açılıp kapanan pencere, son oturumun sekmelerini silmesin
         if let Some(e) = self.sakla.as_ref().filter(|_| self.sekmeler.len() == 1) { (d.sekmeler, d.secili, d.ikinci) = (e.sekmeler.clone(), e.secili, e.ikinci.clone()) }
         d

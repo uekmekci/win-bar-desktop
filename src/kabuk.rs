@@ -54,7 +54,7 @@ struct Kabuk {
     masa: Masa,
     /// Çözülen program bilgisi: yol → (exe, kimlik, görünen ad).
     cozum: HashMap<String, konak::Cozum>,
-    simge: HashMap<String, Resim>, /** yardımcıya sorulanlar ve sorulma anı: yanıtsız kalan 20 sn sonra yeniden sorulabilir */ istenen: HashMap<String, f64>,
+    simge: HashMap<String, Resim>, /** bar öğesi gerçek klasör mü (bir kez sorulur) */ dizin: HashMap<String, bool>, /** yardımcıya sorulanlar ve sorulma anı: yanıtsız kalan 20 sn sonra yeniden sorulabilir */ istenen: HashMap<String, f64>,
     /// Çekilmiş bar kenardan çağrıldı.
     cagrildi: bool,
     /// Windows görev çubuğu: şu an gerçekten gizli mi, en son ne istendi.
@@ -149,6 +149,8 @@ impl Kabuk {
         if u.yol.starts_with("wbd:") || u.yol.starts_with("pencere:") { return }
         if let Some(c) = self.cozum.get(&u.yol) { if u.exe.is_empty() { u.exe = c.exe.clone() } if u.kimlik.is_empty() { u.kimlik = c.kimlik.clone() } }
         else if self.istenebilir(format!("ç{}", u.yol)) { let y = u.yol.clone(); konak::coz(&u.yol, move |c| { ile(|k| { k.cozum.insert(y.clone(), c); k.sabit_tazele(); k.ogeleri_kur() }); }) }
+        u.dizin = self.dizin.get(&u.yol).copied().unwrap_or(false);
+        if u.masaya_cikar() && !u.yol.starts_with("shell:") && !self.dizin.contains_key(&u.yol) { self.dizin.insert(u.yol.clone(), false); let y = u.yol.clone(); is_sonra({ let y = y.clone(); move || std::path::Path::new(&y).is_dir() }, move |d| if d { ile(|k| { k.dizin.insert(y, true); k.ogeleri_kur() }); }) }
         if u.simge.is_none() { u.simge = self.simge.get(&u.yol).cloned().or_else(|| konak::simge_hazir(&u.yol, 96)) }
         if u.simge.is_none() && self.istenebilir(u.yol.clone()) { let y = u.yol.clone(); konak::simge(&u.yol, 96, move |r| { ile(|k| if let Some(r) = r { k.simge.insert(y, r); k.ogeleri_kur() }); }) }
     }
@@ -406,6 +408,7 @@ impl Kabuk {
         let a = Ayarlar { duvar: Renk::SIYAH, ..ayarlar::al() };
         if self.gorulen.as_ref() == Some(&a) { return }
         self.gorulen = Some(a.clone());
+        crate::klasor::sisteme_uygula(a.klasor);
         self.bar(|v| { v.kip = a.bar; v.saydam = if aygit::hafif_kip() { 0.0 } else { a.saydam }; });
         if a.cubuk_gizle != self.cubuk_istek { self.cubuk(a.cubuk_gizle) } // ayar başka bir penceremizden değişti
         self.yerlestir();
@@ -630,7 +633,7 @@ pub fn calistir(acilista: &[String]) -> ! {
         baslatici: None, denetim: None, klasor: bagla::<KlasorIcerik>(panel::pencere(KlasorIcerik::yeni(ac, cikar)), &bar), ad: bagla::<AdIcerik>(panel::pencere(AdIcerik::default()), &bar),
         onizleme: bagla::<OnizlemeIcerik>(panel::pencere(OnizlemeIcerik::yeni(|| { sonra(140, || { ile(Kabuk::onizleme_denetle); }); }, || birazdan(|| { ile(|k| k.panel_kapat(false)); }))), &bar),
         soru: bagla::<SoruIcerik>(panel::pencere(SoruIcerik::default()), &bar), bar,
-        acik: None, duvar: None, masa: Masa::default(), cozum: HashMap::new(), simge: HashMap::new(), istenen: HashMap::new(), cagrildi: false, cubuk_gizli: false, cubuk_istek: a.cubuk_gizle, acilis: false, gorulen: None, olcuyor: false, cekil_bakiyor: false,
+        acik: None, duvar: None, masa: Masa::default(), cozum: HashMap::new(), simge: HashMap::new(), dizin: HashMap::new(), istenen: HashMap::new(), cagrildi: false, cubuk_gizli: false, cubuk_istek: a.cubuk_gizle, acilis: false, gorulen: None, olcuyor: false, cekil_bakiyor: false,
     };
     K.with(|x| *x.borrow_mut() = Some(k));
     ile(|k| { k.ogeleri_kur(); k.bar(|v| v.cubuk_gizli = false); k.yerlestir(); k.bar.goster(); });
@@ -699,6 +702,7 @@ pub fn kaldir() {
     if !cubuk::geri_yukle_esz() { return soyle("Windows Gezgini yanıt vermediği için Windows görev çubuğu geri getirilemedi.\n\nGörev Yöneticisi'nden Windows Gezgini'ni yeniden başlatıp yeniden dene. Başka bir şey değiştirilmedi.") }
     if kalan && tek::kapat_hepsini_esz(Duration::from_secs(5)) { return soyle("Win Bar Desktop'ın bir penceresi hâlâ açık (ör. süren bir kopyalama).\n\nO iş bitince pencereyi kapatıp yeniden dene. Henüz bir şey değiştirilmedi.") }
     l.push("Windows görev çubuğu yerinde.");
+    if crate::klasor::sistemden_kaldir_esz() { l.push("Klasör simgeleri yine Windows'unki.") }
     let (acilis, gezgin) = acilis::kaldir_esz();
     if acilis { l.push("Windows ile birlikte açılmıyor.") }
     if gezgin { l.push("Klasörler yine Windows Gezgini ile açılıyor.") }

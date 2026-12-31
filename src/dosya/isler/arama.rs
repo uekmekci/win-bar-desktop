@@ -100,13 +100,15 @@ pub fn ara(kok: String, a: Arama, iptal: Iptal, f: Arc<dyn Fn(Parca) + Send + Sy
     let i2 = iptal.clone();
     let ver = move |p: Parca| { let (f, i) = (f.clone(), i2.clone()); ui(move || if !i.edildi() { f(p) }) };
     if a.metin.trim().is_empty() { return ver(Parca::Bitti) }
-    if super::ftp::ftp_mu(&kok) || kok.starts_with("wbd:") || yol::sunucu(&kok) { return ver(Parca::Hata("Alt klasör araması yalnız yerel ve ağ klasörlerinde yapılır; burada yazdıkça süzebilirsin".into())) }
+    // "Bu bilgisayar": takılı bütün diskler (ağ sürücüleri ve CD değil)
+    let kokler: Vec<String> = if kok == yol::PC { use windows::{Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives}, core::HSTRING}; let m = unsafe { GetLogicalDrives() }; (2..26u8).filter(|i| m >> i & 1 == 1).map(|i| format!("{}:\\", (b'A' + i) as char)).filter(|k| matches!(unsafe { GetDriveTypeW(&HSTRING::from(k.as_str())) }, 2 | 3)).collect() } else { vec![kok.clone()] };
+    if super::ftp::ftp_mu(&kok) || kok.starts_with("wbd:") && kok != yol::PC || yol::sunucu(&kok) { return ver(Parca::Hata("Alt klasör araması yalnız yerel ve ağ klasörlerinde yapılır; burada yazdıkça süzebilirsin".into())) }
     if a.icerik { *kilit(&SATIRLAR) = None; TARANAN.store(0, Relaxed) }
     let v2 = ver.clone();
     let yonet = move || {
-        let d = disk(&kok);
+        let d = disk(&kokler[0]);
         let iplik = if a.icerik { d.iplik } else { d.iplik.max(2) };
-        let o = Arc::new(Ortak { desen: Desen::yeni(&a.metin), a, iptal, kuyruk: Mutex::new((VecDeque::from([Gorev::Klasor(kok.clone())]), 0)), zil: Condvar::new(), bulunan: Default::default(), sayi: 0.into(), kok_hatasi: Default::default() });
+        let o = Arc::new(Ortak { desen: Desen::yeni(&a.metin), a, iptal, kuyruk: Mutex::new((kokler.iter().map(|k| Gorev::Klasor(k.clone())).collect(), 0)), zil: Condvar::new(), bulunan: Default::default(), sayi: 0.into(), kok_hatasi: Default::default() });
         let bosalt = || { let l = std::mem::take(&mut *kilit(&o.bulunan)); if !l.is_empty() { ver(Parca::Ogeler(l)) } };
         let isciler: Vec<_> = (0..iplik).filter_map(|_| { let (o, k) = (o.clone(), kok.clone()); std::thread::Builder::new().name("arama".into()).spawn(move || { dongu::arka_oncelik(); o.calis(&k) }).ok() }).collect();
         if isciler.is_empty() { return ver(Parca::Hata(hata_metni(8))) }

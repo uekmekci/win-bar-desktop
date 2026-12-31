@@ -11,6 +11,8 @@ pub struct Uyg {
     /// AppUserModelID; bilinmiyorsa boş.
     pub kimlik: String,
     pub simge: Option<Resim>,
+    /// Diskteki gerçek klasör (arka planda öğrenilir): seçilen klasör görünümüyle çizilir.
+    pub dizin: bool,
     /// Klasörün içindekiler.
     pub uyeler: Vec<Uyg>,
 }

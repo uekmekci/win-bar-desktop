@@ -278,7 +278,7 @@ impl Gezgin {
         if dolu { let x = a.sag(26.0).ortala(24.0, 24.0); if c.simge_dugme(x, simge::KAPAT, "Süzmeyi temizle").tik { self.aramadan_cik(&p); let s = self.sagda; c.gi.odakla(liste_id(s)) } }
         let ic = self.icerik;
         let y = self.yer_mut();
-        let m = c.metin_kutusu(id, a, &mut y.suz, if ic { "İçerikte ara (Enter)" } else { "Bu klasörde süz" }, yz(13.0).renk(t.yazi));
+        let m = c.metin_kutusu(id, a, &mut y.suz, if ic { "İçerikte ara (Enter)" } else { "Ara: bu klasör ve altındakiler" }, yz(13.0).renk(t.yazi));
         let e = Etki { kimlik: id, kutu: k, uzerinde: c.fare().is_some_and(|f| a.icinde(f.x, f.y)) && !odakta, ..Default::default() };
         c.ipucu(&e, "Yazdıkça bu klasörü süzer; Enter alt klasörlerde arar (* ve ? kullanılabilir). Ctrl+F");
         if m.degisti { self.suzuldu(&p) }
@@ -297,7 +297,8 @@ impl Gezgin {
         if d(c, if self.gizli { simge::GOZ } else { simge::GOZ_KAPALI }, "Gizli dosyaları göster (Ctrl+H)", self.gizli).0 { self.gizli_degis(&p) }
         let (s, sk) = d(c, simge::SIRALA, "Sırala", false);
         if s { self.sirala_menusu().ac_altinda(&p, sk) }
-        if d(c, simge::IZGARA, "Karo görünümü: küçük resimler (Ctrl+Shift+2)", self.karo).0 { self.karo_degis(&p) }
+        let (g, gk) = d(c, simge::IZGARA, "Görünüm: liste ya da simgeler (Ctrl+teker)", self.karo);
+        if g { self.gorunum_menusu().ac_altinda(&p, gk) }
         if d(c, simge::IKI_BOLME, "Çift bölme (F6)", self.cift).0 { self.cift_degis(&p) }
         if d(c, simge::PANEL_SAG, "Önizleme bölmesi (Alt+P)", self.oniz_acik).0 { self.oniz_degis(&p) }
         a.sag(12.0); a.sol(2.0);

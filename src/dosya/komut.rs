@@ -191,7 +191,15 @@ impl Gezgin {
     }
 
     // ---------- görünüm
-    pub fn karo_degis(&mut self, p: &Pencere) { self.karo = !self.karo; for y in self.sekmeler.iter_mut().chain(self.ikinci.as_mut()) { y.getir = y.odak.is_some(); if !y.getir { (y.kay, y.kay_kur) = (0.0, true) } } self.kaydet(p); p.yenile() }
+    /// Görünüm: None ayrıntılı liste, Some(b) o boyda simgeler.
+    pub fn gorunum_kur(&mut self, g: Option<u8>, p: &Pencere) { (self.karo, self.simge_boy) = (g.is_some(), g.unwrap_or(self.simge_boy).min(3)); for y in self.sekmeler.iter_mut().chain(self.ikinci.as_mut()) { y.getir = y.odak.is_some(); if !y.getir { (y.kay, y.kay_kur) = (0.0, true) } } self.kaydet(p); p.yenile() }
+    pub fn karo_degis(&mut self, p: &Pencere) { self.gorunum_kur((!self.karo).then_some(self.simge_boy), p) }
+    /// Ctrl+teker, Ctrl+artı / eksi: liste, sonra küçükten çok büyüğe simgeler.
+    pub fn yakinlas(&mut self, ileri: bool, p: &Pencere) { let n = if self.karo { self.simge_boy as i8 + 1 } else { 0 } + if ileri { 1 } else { -1 }; if (0..=4).contains(&n) { self.gorunum_kur((n > 0).then(|| n as u8 - 1), p) } }
+    pub fn gorunum_menusu(&self) -> Menu<Gezgin> {
+        let simdi = self.karo.then_some(self.simge_boy);
+        [("Ayrıntılı liste", None), ("Küçük simgeler", Some(0)), ("Orta simgeler", Some(1)), ("Büyük simgeler", Some(2)), ("Çok büyük simgeler", Some(3))].into_iter().fold(Menu::yeni(), |m, (ad, g)| m.oge(ad, simdi == g, "", move |v: &mut Gezgin, p| v.gorunum_kur(g, p)))
+    }
     pub fn gizli_degis(&mut self, p: &Pencere) { self.gizli = !self.gizli; let a = self.aktif; for (i, y) in self.sekmeler.iter_mut().enumerate() { if i != a { y.izleyici = None } } if let Some(y) = self.ikinci.as_mut().filter(|_| !self.cift) { y.izleyici = None } self.yenile(p) }
     pub fn oniz_degis(&mut self, p: &Pencere) { self.oniz_acik = !self.oniz_acik; if !self.oniz_acik { self.oniz.birak("") } self.kaydet(p); p.yenile() }
     pub fn yan_degis(&mut self, p: &Pencere) { self.yan_acik = !self.yan_acik; self.kaydet(p); p.yenile() }
@@ -241,6 +249,8 @@ impl Gezgin {
             (VK_TAB, true, _, false) => { let n = self.sekmeler.len(); let i = if shift { (self.aktif + n - 1) % n } else { (self.aktif + 1) % n }; self.sekme_sec(i, p) }
             (VK_N, true, true, false) => self.yeni(true, p),
             (VK_2, true, true, false) => self.karo_degis(p),
+            (VK_ADD | VK_OEM_PLUS, true, false, false) => self.yakinlas(true, p),
+            (VK_SUBTRACT | VK_OEM_MINUS, true, false, false) => self.yakinlas(false, p),
             (VK_H, true, false, false) => self.gizli_degis(p),
             (VK_P, false, false, true) => self.oniz_degis(p),
             (VK_LEFT, false, false, true) => self.geri(p),

@@ -16,11 +16,15 @@ fn kutu_id(no: u64) -> u64 { kimlik(("not", no)) }
 pub fn degistir() {
     let Some(p) = pencereler() else { return };
     if p.notlar.gorunur() { if dongu::zaman() - ACILDI.get() > 0.5 { kapat(&p.notlar) } return } // çift tıklama açıp kapatmasın
+    goster(not::liste().first().map_or_else(not::ekle, |n| n.no));
+}
+/// Paneli bu notla açar (açıksa o nota geçer).
+pub fn goster(no: u64) {
+    let Some(p) = pencereler() else { return };
     ACILDI.set(dongu::zaman());
-    let no = not::liste().first().map_or_else(not::ekle, |n| n.no);
     p.notlar.ile::<Notlar, _>(|v, _| *v = Notlar { sec: no, goster: true, ..Default::default() });
     yaziya(&p.notlar, no);
-    super::yanina(&p, &p.notlar, &p.not_golge, EN, BOY);
+    if !p.notlar.gorunur() { super::yanina(&p, &p.notlar, &p.not_golge, EN, BOY) }
 }
 pub fn kapat(p: &Pencere) {
     if !p.gorunur() { return }

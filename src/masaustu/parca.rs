@@ -1,20 +1,27 @@
 //! Çalan parça: ekranın tepesinde ince bir şerit. Alt kenarı ufuk çizgisidir, ışık parçanın geldiği yerdedir. İmleç gelince açılır.
 //! Tam ekranda hiç görünmez; kaplanmış pencerede ancak imleç ekranın tepesinde bekleyince iner.
-use super::{MASA, pencereler, veri};
-use crate::{ayarlar, cekirdek::*, gok, sistem::{medya::{self, MedyaDurum}, pencereler::OnDurum}};
+use super::{MASA, pencereler, veri, video};
+use crate::{ayarlar, cekirdek::*, gok, sistem::{medya::{self, MedyaDurum}, pencereler::{OnDurum, PencereBilgi}}};
 use std::cell::Cell;
 use windows::Win32::Foundation::{HWND, POINT};
 
 const EN: f32 = 400.0;
 const BOY: f32 = 140.0;
 const INCE: f32 = 30.0;
+/// Video çalarken açık şeridin uzadığı boy: 364 × 205'lik canlı ekran ve boşluğu.
+const VIDEO: f32 = 215.0;
 
 #[derive(Default)]
-pub struct Parca { m: Option<MedyaDurum>, /** duraklatıldığı an */ durdu: Option<f64>, acik: bool, cikti: Option<f64> }
+pub struct Parca { m: Option<MedyaDurum>, /** duraklatıldığı an */ durdu: Option<f64>, acik: bool, cikti: Option<f64>, /** video çalan pencere (ekrana sabitlenmemişse) */ kaynak: Option<PencereBilgi>, canli: video::Canli }
 impl Parca {
-    pub fn kur(&mut self, m: Option<MedyaDurum>) { if self.m.as_ref().is_some_and(|x| x.caliyor) && m.as_ref().is_some_and(|x| !x.caliyor) { self.durdu = Some(zaman()) } self.m = m }
+    pub fn kur(&mut self, m: Option<MedyaDurum>) { if self.m.as_ref().is_some_and(|x| x.caliyor) && m.as_ref().is_some_and(|x| !x.caliyor) { self.durdu = Some(zaman()) } self.m = m; self.kaynagi_bul() }
+    fn kaynagi_bul(&mut self) { self.kaynak = self.m.as_ref().and_then(video::kaynak).filter(|p| !video::sabit_mi(p.h)); self.canli.kur(self.kaynak.as_ref().map_or(0, |p| p.h)) }
+    /// Açık pencereler ya da sabitlenen video değişti.
+    pub fn pencereler_degisti(&mut self) { self.kaynagi_bul(); self.canli.tazele() }
+    pub fn video(&self) -> bool { self.kaynak.is_some() }
     /// Çalıyor ya da yeni duraklatıldı (hemen kaybolmasın, yanlışlıkla durdurulan geri başlatılabilsin).
-    fn var(&self) -> bool { self.m.as_ref().is_some_and(|m| m.caliyor || self.acik || self.durdu.is_some_and(|d| zaman() - d < 60.0)) }
+    /// `sabit`: şerit sabitlenmiş; duraklatılmış parça da yerinde kalır.
+    fn var(&self, sabit: bool) -> bool { self.m.as_ref().is_some_and(|m| sabit || m.caliyor || self.acik || self.durdu.is_some_and(|d| zaman() - d < 60.0)) }
 }
 thread_local! { static CAGRILDI: Cell<bool> = const { Cell::new(false) }; static YOKLUYOR: Cell<bool> = const { Cell::new(false) }; }
 
@@ -23,15 +30,17 @@ pub fn denetle() {
     let Some(p) = pencereler() else { return };
     let (d, masaustu) = MASA.get();
     let a = ayarlar::al();
-    let var = a.parca && dongu::ekran_acik() && !dongu::oturum_kilitli() && p.parca.ile::<Parca, _>(|v, _| v.var()).unwrap_or(false);
+    let var = a.parca && dongu::ekran_acik() && !dongu::oturum_kilitli() && p.parca.ile::<Parca, _>(|v, _| v.var(a.parca_sabit)).unwrap_or(false);
     let kapli = d == OnDurum::Kapli && !masaustu;
     if !kapli { CAGRILDI.set(false) }
-    if kapli && var && !YOKLUYOR.replace(true) { yokla(0) }
-    if var && (masaustu || d != OnDurum::TamEkran) && (!kapli || CAGRILDI.get()) {
+    // sabitlenen şerit tam boy pencerenin de üstünde yüzer: ekrandan yer ayırmaz, tepeyi yoklamaya gerek kalmaz
+    if kapli && var && !a.parca_sabit && !YOKLUYOR.replace(true) { yokla(0) }
+    if var && (masaustu || d != OnDurum::TamEkran) && (!kapli || CAGRILDI.get() || a.parca_sabit) {
+        let boy = BOY + if p.parca.ile::<Parca, _>(|v, _| v.video()) == Some(true) { VIDEO } else { 0.0 };
         let (e, o) = (pencere::ekran(HWND::default()).0, p.parca.olcek());
         let px = |v: f32| (v * o).round() as i32;
         // üstteki barın altında dursun
-        p.parca.yerlestir(e.0 + (e.2 - px(EN)) / 2, e.1 + px(if a.konum == 1 && !kapli { 74.0 } else { 8.0 }), px(EN), px(BOY));
+        p.parca.yerlestir(e.0 + (e.2 - px(EN)) / 2, e.1 + px(if a.konum == 1 && !kapli { 74.0 } else { 8.0 }), px(EN), px(boy));
         if !p.parca.gorunur() { p.parca.belir(0.0, -10.0, 180) }
         p.parca.yenile();
         if p.parca.ile::<Parca, _>(|v, _| v.m.as_ref().is_some_and(|m| !m.caliyor)) == Some(true) { sonra(60_500, denetle); }
@@ -43,7 +52,7 @@ fn yokla(kez: u8) {
     sonra(250, move || {
         let Some(p) = pencereler() else { return };
         let (d, masaustu) = MASA.get();
-        if d != OnDurum::Kapli || masaustu || !dongu::ekran_acik() || !p.parca.ile::<Parca, _>(|v, _| v.var()).unwrap_or(false) { YOKLUYOR.set(false); return denetle() }
+        if d != OnDurum::Kapli || masaustu || ayarlar::al().parca_sabit || !dongu::ekran_acik() || !p.parca.ile::<Parca, _>(|v, _| v.var(false)).unwrap_or(false) { YOKLUYOR.set(false); return denetle() }
         let mut i = POINT::default();
         if !sinamada() { unsafe { let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut i); } }
         let ((x, y), (w, _), o) = (p.parca.yer(), p.parca.boyut_px(), p.parca.olcek());
@@ -69,7 +78,8 @@ impl Gorunum for Parca {
         let (bw, sw) = (olc(&m.baslik, yb).0, if m.sanatci.is_empty() { 0.0 } else { olc(&m.sanatci, ys).0 + 8.0 });
         let dar = (bw + sw + 5.0 + 20.0 + 9.0 + 15.0).clamp(120.0, 320.0);
         let q = s.min(1.0);
-        let (w, h) = (dar + (EN - dar) * s.min(1.0), INCE + (BOY - INCE) * q);
+        let boy = BOY + if self.kaynak.is_some() { VIDEO } else { 0.0 };
+        let (w, h) = (dar + (EN - dar) * s.min(1.0), INCE + (boy - INCE) * q);
         let k = c.px_kutu(kutu((c.alan.w - w) / 2.0, 0.0, w, h));
         let r = 15.0 + 7.0 * q;
         c.p.govde(&[(k, r - 1.5)]);
@@ -114,6 +124,7 @@ impl Gorunum for Parca {
         }
         // ---------- açık
         let oa = ((q - 0.5) * 2.0).clamp(0.0, 1.0);
+        let kaynak = self.kaynak.clone();
         if oa > 0.0 {
             c.icinde(k, |c| {
                 let mut i = kutu(c.alan.x, 0.0, EN, BOY).ic2(18.0, 14.0);
@@ -126,14 +137,20 @@ impl Gorunum for Parca {
                 i.ust(12.0);
                 let mut o = i.ust(48.0);
                 kapak(c, o.sol(48.0), 8.0, oa); o.sol(12.0);
-                let mut d = o.sag(108.0); o.sag(10.0);
+                let mut d = o.sag(if kaynak.is_some() { 144.0 } else { 108.0 }); o.sag(10.0);
                 if m.sanatci.is_empty() { c.yazi(o, &m.baslik, yz(15.0).kalin(600).renk(tm.yazi.alfa(oa))); } else { let mut o = o.ortala(o.w, 42.0); c.yazi(o.ust(22.0), &m.baslik, yz(15.0).kalin(600).renk(tm.yazi.alfa(oa))); c.yazi(o, &m.sanatci, yz(13.0).renk(tm.soluk.alfa(oa))); }
-                if oa > 0.9 { for (s, ad, kom) in [(simge::ONCEKI, "Önceki parça", -1i8), if m.caliyor { (simge::DURAKLAT, "Duraklat", 0) } else { (simge::OYNAT, "Oynat", 0) }, (simge::SONRAKI, "Sonraki parça", 1)] { if c.simge_dugme(d.sol(36.0).ortala(34.0, 34.0), s, ad).tik { medya::komut(kom) } } }
+                if oa > 0.9 { for (s, ad, kom) in [(simge::ONCEKI, "Önceki parça", -1i8), if m.caliyor { (simge::DURAKLAT, "Duraklat", 0) } else { (simge::OYNAT, "Oynat", 0) }, (simge::SONRAKI, "Sonraki parça", 1)] { if c.simge_dugme(d.sol(36.0).ortala(34.0, 34.0), s, ad).tik { medya::komut(kom) } } if let Some(p) = kaynak.clone() { if c.simge_dugme(d.ortala(34.0, 34.0), simge::IGNE, "Videoyu ekrana sabitle").tik { let m = m.clone(); birazdan(move || video::sabitle(p, m)) } } }
                 let zy = yz(12.0).esit().renk(tm.soluk.alfa(oa));
                 let alt = kutu(k.x + 18.0, y - 8.0, k.w - 36.0, 16.0);
                 if m.sure > 0.0 { c.yazi(alt, &sure(oran_g * m.sure), zy); c.yazi(alt, &sure(m.sure), zy.sona()); } else { c.yazi(alt, "Canlı yayın", zy); }
             });
         }
+        // ---------- canlı ekran: DWM bizim karemizin üstüne basar, şerit açılmadan gösterilmez
+        if kaynak.is_some() && oa > 0.0 {
+            let yer = kutu(c.alan.x + 18.0, 102.0, EN - 36.0, VIDEO - 10.0);
+            let g = if oa > 0.9 && self.acik { self.canli.ciz::<Parca>(c, yer, 1.0, |v| &mut v.canli) } else { self.canli.birak(); None };
+            if g.is_none() { video::yer_tutucu(c, yer, "Canlı görüntü", oa) }
+        } else { self.canli.birak() }
         if m.caliyor && c.p.gorunur() { c.sonra(1000) }
     }
     fn olay(&mut self, o: &Olay, p: &Pencere) -> bool {
