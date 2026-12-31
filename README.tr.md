@@ -52,7 +52,7 @@ Aynı denetimi kendi bilgisayarında da yapabilirsin: `WinBarDesktop.exe --tani`
 - **Pencere önizlemesi** – açık bir uygulamanın simgesine gelince pencereleri yan yana görünür; tarayıcı ve Dosya Gezgini sekmeleri adlarıyla listelenir.
 - **Başlatıcı** – uygulamaları, dosyaları ve Windows ayarlarını bulan, hesap da yapan tek kutu. Sabitlenenler, gruplar, son dosyalar ve bütün listede harfe atlayan bir şerit. Ctrl+Alt+Boşluk her yerden açar.
 - **Denetim merkezi** – Wi-Fi ağları, Bluetooth aygıtları, çıkış ve uygulama başına ses, dahili ve harici ekranların parlaklığı, güç modu, gece ışığı, medya.
-- **Masaüstü** – üç boyda altı saat tasarımı; canlı göğü, saatlik değerleri ve 14 günlük tahmini olan bir hava kartı. Kartın altında notlar ve hatırlatıcılar (bir kez, her gün ya da her hafta) ve bunların düştüğü günleri gösteren bir takvim.
+- **Masaüstü** – üç boyda altı saat tasarımı; canlı göğü, saatlik değerleri ve 14 günlük tahmini olan bir hava kartı. Kartın altında notlar ve hatırlatıcılar (bir kez, her gün ya da her hafta) ve bunların düştüğü günleri, resmî tatilleri gösteren bir takvim.
 
   ![Saat tasarımları](docs/clocks.png)
 
@@ -62,7 +62,7 @@ Aynı denetimi kendi bilgisayarında da yapabilirsin: `WinBarDesktop.exe --tani`
 - **Duvar kâğıtları** – yirmi tane, kendi çizimimiz; program ekranının boyunda çizer: tepeler, kumullar, dalgalar, yumuşak ışıklar ve halkalar.
 
   ![Duvar kâğıtları](docs/wallpapers.png)
-- **Çalan parça** – bir şey çalarken ekranın üst kenarında ince bir şerit görünür. Üzerine gelince video küçük bir ekranda oynar; o ekran sabitlenirse işinin üstünde yüzer. Şeridin kendisi de sabitlenebilir: tam boy pencerelerin üstünde yüzer, onlardan yer almaz.
+- **Çalan parça** – bir şey çalarken ekranın üst kenarında ince bir şerit görünür. Oynatıcının penceresi görünürken üzerine gelince video küçük bir ekranda oynar. Sabitle düğmesi oynatıcının kendi penceresini, küçültülmüş olsa bile, küçük ve hep üstte işinin üstünde yüzdürür; sabitleme kalkınca pencere eski yerine döner. Şeridin kendisi de sabitlenebilir: tam boy pencerelerin üstünde yüzer, onlardan yer almaz.
 - **Dosya yöneticisi** – sekmeler, çift bölme (F6), resim, metin, ses, video ve PDF önizlemesi, yazdıkça klasörde ve altındakilerde ada göre (ya da içeriğe göre) arama, liste ve dört boyda simge görünümü (Ctrl+teker), geri al ve yinele, zip, toplu yeniden adlandırma, ağ yerleri, yerleşik FTP / FTPS istemcisi ve bilgisayarındaki sağ tık eklentilerinin komutları. İstersen klasörler Windows Gezgini yerine bununla açılır (Ayarlar → Sistem, başta kapalı).
 - **Hesap makinesi** – klavye için yapıldı; geçmişi, birim çevirisi ve tam ondalık hesabı var.
 - **Ekran görüntüsü aracı** (PrtScn) – alan ya da pencere seç, üstüne çiz, özel yerleri kapat, adımları numarala, resimdeki yazıyı al; sonra kopyala, kaydet ya da ekrana sabitle.

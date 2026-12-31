@@ -11,7 +11,7 @@ use std::{cell::{Cell, RefCell}, sync::Arc};
 use windows::Win32::Foundation::HWND;
 
 #[derive(Clone)]
-struct Pencereler { saat: Pencere, tutamak: Pencere, golge: Pencere, kart: Pencere, tahmin: Pencere, tahmin_golge: Pencere, notlar: Pencere, not_golge: Pencere, takvim: Pencere, takvim_golge: Pencere, parca: Pencere, video: Pencere }
+struct Pencereler { saat: Pencere, tutamak: Pencere, golge: Pencere, kart: Pencere, tahmin: Pencere, tahmin_golge: Pencere, notlar: Pencere, not_golge: Pencere, takvim: Pencere, takvim_golge: Pencere, parca: Pencere }
 thread_local! {
     static P: RefCell<Option<Pencereler>> = const { RefCell::new(None) };
     static DUVAR: RefCell<Option<Arc<Duvar>>> = const { RefCell::new(None) };
@@ -27,8 +27,10 @@ fn pencereler() -> Option<Pencereler> { P.with(|p| p.borrow().clone()) }
 /// Masaüstü kaplanmış ya da tam ekran bir pencerenin altında ya da oturum kilitli: hiçbir şey kendiliğinden çizilmez.
 fn ortulu() -> bool { let (d, g) = MASA.get(); dongu::oturum_kilitli() || !g && matches!(d, OnDurum::Kapli | OnDurum::TamEkran) }
 /// Hatırlatıcı kartı şu an görülür mü: ekran kapalıyken, kilitliyken ve tam ekranda bekler.
-fn gorulur() -> bool { let (d, g) = MASA.get(); dongu::ekran_acik() && !dongu::oturum_kilitli() && (g || d != OnDurum::TamEkran) }
 /// Not listesi değişti: karttaki satır yenilensin.
+fn gorulur() -> bool { let (d, g) = MASA.get(); dongu::ekran_acik() && !dongu::oturum_kilitli() && (g || d != OnDurum::TamEkran) }
+/// Program kapanıyor: sabitlenen oynatıcı penceresi eski yerine döner.
+pub fn kapanirken() { video::kapat() }
 fn notlar_degisti() { if let Some(p) = pencereler() { p.kart.yenile() } }
 /// Süs hareketi yapılabilir mi: pil tasarrufunda, uzak masaüstünde, örtülüyken ve Windows'un animasyonları kapalıyken yok.
 fn kipirdar(c: &Ciz) -> bool { use windows::Win32::UI::WindowsAndMessaging::*; !c.gi.sakin && ayarlar::al().canli && !dongu::pil_tasarrufu() && !ortulu() && (sinamada() || unsafe { GetSystemMetrics(SM_REMOTESESSION) } == 0) }
@@ -41,13 +43,13 @@ pub fn kur() {
     let p = || -> windows::core::Result<Pencereler> { Ok(Pencereler {
         saat: Pencere::ac(masa("Saat", true), Saat::default())?, tutamak: Pencere::ac(masa("Güneş", false), Tutamak::default())?, golge: Pencere::ac(masa("Gölge", true), Golge::default())?,
         kart: Pencere::ac(masa("Hava", false), Kart::default())?, tahmin: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "14 günlük tahmin", 100.0, 100.0)), Tahmin::default())?, tahmin_golge: panel_golgesi()?,
-        notlar: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "Notlar", 100.0, 100.0)), Notlar::default())?, not_golge: panel_golgesi()?, takvim: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "Takvim", 100.0, 100.0)), takvim::Takvim::default())?, takvim_golge: panel_golgesi()?, parca: Pencere::ac(ac(Ayar::yeni(Tur::Katman, "Çalan parça", 100.0, 100.0)), Parca::default())?, video: Pencere::ac(ac(Ayar::yeni(Tur::Katman, "Sabitlenen video", 100.0, 100.0)), video::Sabit::default())?,
+        notlar: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "Notlar", 100.0, 100.0)), Notlar::default())?, not_golge: panel_golgesi()?, takvim: Pencere::ac(ac(Ayar::yeni(Tur::Panel, "Takvim", 100.0, 100.0)), takvim::Takvim::default())?, takvim_golge: panel_golgesi()?, parca: Pencere::ac(ac(Ayar::yeni(Tur::Katman, "Çalan parça", 100.0, 100.0)), Parca::default())?,
     }) };
     match p() { Ok(p) => { for x in [&p.saat, &p.tutamak, &p.golge, &p.kart] { sira::bagla(x) } sira::sahiplen(&p.tahmin, &p.tahmin_golge); sira::sahiplen(&p.notlar, &p.not_golge); sira::sahiplen(&p.takvim, &p.takvim_golge); P.with(|x| *x.borrow_mut() = Some(p)) } Err(h) => return ayar::kaydet_satir("hata.txt", &format!("masaüstü araçları açılamadı: {h}")) }
     yerlestir();
     ayarlar::dinle(|_| birazdan(yerlestir));
     duvar::izle(|d| { DUVAR.with(|x| *x.borrow_mut() = Some(d)); murekkep() });
-    medya::izle(|m| if let Some(p) = pencereler() { video::medya_geldi(&m); p.parca.ile::<Parca, _>(|v, _| v.kur(m)); parca::denetle() });
+    medya::izle(|m| if let Some(p) = pencereler() { p.parca.ile::<Parca, _>(|v, _| v.kur(m)); parca::denetle() });
     // ekran düzeni art arda değişir: durulunca bir kez yerleş, geç oturan sürücüler için bir kez daha bak
     // Windows'un metin boyutu değişince ekran olayı gelmez, yalnız `Ayar`: pencereler eski boyunda kalıp büyüyen yazıyı kesmesin
     sistem_dinle(|o| if matches!(o, SistemOlay::Uyandi | SistemOlay::Saat | SistemOlay::Gorunurluk) { birazdan(not::bak) });
@@ -499,15 +501,14 @@ pub mod sinama {
         acik(vec![pen(false)]); ver(video("Kıyıda akşam")); let boy = |p: &Pencere| (p.boyut_px().1 as f32 / p.olcek()).round();
         assert_eq!(boy(&p.parca), 355.0, "video çalarken şerit penceresi uzar"); s.fare(200.0, 12.0); s.durul(); assert!(s.var("Videoyu ekrana sabitle"));
         let mut g = sahne::Masa::yeni(1900, 780, [Renk::h(0x3B2C6B); 3], Renk::h(0x3B2C6B)); kosede(&p.parca, &mut g, 20, 20);
-        acik(vec![pen(true)]); assert_eq!(boy(&p.parca), 140.0, "küçültülen pencerenin canlı görüntüsü olmaz"); assert!(!s.var("Videoyu ekrana sabitle")); acik(vec![pen(false)]); s.durul();
-        // ekrana sabitle: yüzer pencere açılır, şerit aynı görüntüyü ikinci kez göstermez; kaynak kapanınca o da kapanır
-        s.tikla("Videoyu ekrana sabitle"); dongu::pompala(5); assert!(p.video.gorunur() && video::sabit_mi(77)); assert_eq!(boy(&p.parca), 140.0);
-        let v = Sahne { p: p.video.clone() }; v.durul(); for a in ["Duraklat", "Pencereye git", "Sabitlemeyi kaldır"] { assert!(v.var(a), "{a}") } kosede(&p.video, &mut g, 880, 20); g.kaydet(Path::new("target/masaustu/video.png"));
-        let en = p.video.boyut_px().0; v.tekerle(100.0, 100.0, 1.0); dongu::pompala(5); assert!(p.video.boyut_px().0 > en, "tekerle büyür");
-        ver(video("Sıradaki video")); v.durul(); assert!(p.video.gorunur(), "parça değişince sabit kalır");
-        durum(&Masa { durum: OnDurum::TamEkran, pencereler: vec![pen(false)], ..Default::default() }); dongu::pompala(3); assert!(!p.video.gorunur(), "tam ekranda gizlenir"); acik(vec![pen(false)]); assert!(p.video.gorunur());
-        v.tikla("Sabitlemeyi kaldır"); dongu::pompala(5); assert!(!p.video.gorunur() && !video::sabit_mi(77)); assert_eq!(boy(&p.parca), 355.0, "şerit görüntüyü yeniden gösterir");
-        s.tikla("Videoyu ekrana sabitle"); dongu::pompala(5); assert!(p.video.gorunur()); acik(vec![]); assert!(!p.video.gorunur(), "kaynağı kapanan video kapanır"); ver(None);
+        g.kaydet(Path::new("target/masaustu/video.png"));
+        acik(vec![pen(true)]); assert_eq!(boy(&p.parca), 140.0, "küçültülen pencerenin canlı görüntüsü olmaz"); s.fare(200.0, 12.0); s.durul(); assert!(s.var("Videoyu ekrana sabitle"), "ama sabitlenebilir");
+        s.tikla("Videoyu ekrana sabitle"); dongu::pompala(5); assert!(video::sabit_mi(77)); s.fare(200.0, 12.0); s.durul(); assert!(s.var("Sabitlemeyi kaldır") && !s.var("Videoyu ekrana sabitle")); s.tikla("Sabitlemeyi kaldır"); dongu::pompala(5); assert!(!video::sabit_mi(77)); acik(vec![pen(false)]); s.fare(200.0, 12.0); s.durul();
+        // ekrana sabitle: oynatıcının kendi penceresi yüzer, şerit aynı görüntüyü ikinci kez göstermez; pencere kapanınca sabitleme düşer
+        s.tikla("Videoyu ekrana sabitle"); dongu::pompala(5); assert!(video::sabit_mi(77)); assert_eq!(boy(&p.parca), 140.0);
+        ver(video("Sıradaki video")); assert!(video::sabit_mi(77), "parça değişince sabit kalır");
+        s.fare(200.0, 12.0); s.durul(); s.tikla("Sabitlemeyi kaldır"); dongu::pompala(5); assert!(!video::sabit_mi(77)); assert_eq!(boy(&p.parca), 355.0, "şerit görüntüyü yeniden gösterir");
+        s.fare(200.0, 12.0); s.durul(); s.tikla("Videoyu ekrana sabitle"); dongu::pompala(5); assert!(video::sabit_mi(77)); acik(vec![]); assert!(!video::sabit_mi(77), "kapanan pencerenin sabitlemesi düşer"); ver(None);
     }
     /// Masaüstünün her penceresi, her durumda (veri var / yok / hata, imleç üstünde, panel açık, parça çalarken) kısa sürede durulur: boşta kare çizilmez.
     #[test] fn her_hal_durulur() {

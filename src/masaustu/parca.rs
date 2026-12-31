@@ -12,13 +12,14 @@ const INCE: f32 = 30.0;
 const VIDEO: f32 = 215.0;
 
 #[derive(Default)]
-pub struct Parca { m: Option<MedyaDurum>, /** duraklatıldığı an */ durdu: Option<f64>, acik: bool, cikti: Option<f64>, /** video çalan pencere (ekrana sabitlenmemişse) */ kaynak: Option<PencereBilgi>, canli: video::Canli }
+pub struct Parca { m: Option<MedyaDurum>, /** duraklatıldığı an */ durdu: Option<f64>, acik: bool, cikti: Option<f64>, /** video çalan pencere */ kaynak: Option<PencereBilgi>, canli_var: bool, canli: video::Canli }
 impl Parca {
     pub fn kur(&mut self, m: Option<MedyaDurum>) { if self.m.as_ref().is_some_and(|x| x.caliyor) && m.as_ref().is_some_and(|x| !x.caliyor) { self.durdu = Some(zaman()) } self.m = m; self.kaynagi_bul() }
-    fn kaynagi_bul(&mut self) { self.kaynak = self.m.as_ref().and_then(video::kaynak).filter(|p| !video::sabit_mi(p.h)); self.canli.kur(self.kaynak.as_ref().map_or(0, |p| p.h)) }
+    fn kaynagi_bul(&mut self) { self.kaynak = self.m.as_ref().and_then(video::kaynak); self.canli_var = self.kaynak.as_ref().is_some_and(|p| !video::sabit_mi(p.h) && video::gorunuyor(p)); self.canli.kur(if self.canli_var { self.kaynak.as_ref().map_or(0, |p| p.h) } else { 0 }) }
     /// Açık pencereler ya da sabitlenen video değişti.
     pub fn pencereler_degisti(&mut self) { self.kaynagi_bul(); self.canli.tazele() }
-    pub fn video(&self) -> bool { self.kaynak.is_some() }
+    /// Şeritte canlı ekran gösterilir: oynatıcı ekranda görünüyor ve sabitlenmemiş.
+    pub fn video(&self) -> bool { self.canli_var }
     /// Çalıyor ya da yeni duraklatıldı (hemen kaybolmasın, yanlışlıkla durdurulan geri başlatılabilsin).
     /// `sabit`: şerit sabitlenmiş; duraklatılmış parça da yerinde kalır.
     fn var(&self, sabit: bool) -> bool { self.m.as_ref().is_some_and(|m| sabit || m.caliyor || self.acik || self.durdu.is_some_and(|d| zaman() - d < 60.0)) }
@@ -78,7 +79,7 @@ impl Gorunum for Parca {
         let (bw, sw) = (olc(&m.baslik, yb).0, if m.sanatci.is_empty() { 0.0 } else { olc(&m.sanatci, ys).0 + 8.0 });
         let dar = (bw + sw + 5.0 + 20.0 + 9.0 + 15.0).clamp(120.0, 320.0);
         let q = s.min(1.0);
-        let boy = BOY + if self.kaynak.is_some() { VIDEO } else { 0.0 };
+        let boy = BOY + if self.canli_var { VIDEO } else { 0.0 };
         let (w, h) = (dar + (EN - dar) * s.min(1.0), INCE + (boy - INCE) * q);
         let k = c.px_kutu(kutu((c.alan.w - w) / 2.0, 0.0, w, h));
         let r = 15.0 + 7.0 * q;
@@ -139,14 +140,14 @@ impl Gorunum for Parca {
                 kapak(c, o.sol(48.0), 8.0, oa); o.sol(12.0);
                 let mut d = o.sag(if kaynak.is_some() { 144.0 } else { 108.0 }); o.sag(10.0);
                 if m.sanatci.is_empty() { c.yazi(o, &m.baslik, yz(15.0).kalin(600).renk(tm.yazi.alfa(oa))); } else { let mut o = o.ortala(o.w, 42.0); c.yazi(o.ust(22.0), &m.baslik, yz(15.0).kalin(600).renk(tm.yazi.alfa(oa))); c.yazi(o, &m.sanatci, yz(13.0).renk(tm.soluk.alfa(oa))); }
-                if oa > 0.9 { for (s, ad, kom) in [(simge::ONCEKI, "Önceki parça", -1i8), if m.caliyor { (simge::DURAKLAT, "Duraklat", 0) } else { (simge::OYNAT, "Oynat", 0) }, (simge::SONRAKI, "Sonraki parça", 1)] { if c.simge_dugme(d.sol(36.0).ortala(34.0, 34.0), s, ad).tik { medya::komut(kom) } } if let Some(p) = kaynak.clone() { if c.simge_dugme(d.ortala(34.0, 34.0), simge::IGNE, "Videoyu ekrana sabitle").tik { let m = m.clone(); birazdan(move || video::sabitle(p, m)) } } }
+                if oa > 0.9 { for (s, ad, kom) in [(simge::ONCEKI, "Önceki parça", -1i8), if m.caliyor { (simge::DURAKLAT, "Duraklat", 0) } else { (simge::OYNAT, "Oynat", 0) }, (simge::SONRAKI, "Sonraki parça", 1)] { if c.simge_dugme(d.sol(36.0).ortala(34.0, 34.0), s, ad).tik { medya::komut(kom) } } if let Some(p) = kaynak.clone() { let sabit = video::sabit_mi(p.h); if c.simge_dugme_ayrinti(kimlik("sabitle"), d.ortala(34.0, 34.0), simge::IGNE, if sabit { "Sabitlemeyi kaldır" } else { "Videoyu ekrana sabitle" }, sabit, true).tik { birazdan(move || if sabit { video::kapat() } else { video::sabitle(&p) }) } } }
                 let zy = yz(12.0).esit().renk(tm.soluk.alfa(oa));
                 let alt = kutu(k.x + 18.0, y - 8.0, k.w - 36.0, 16.0);
                 if m.sure > 0.0 { c.yazi(alt, &sure(oran_g * m.sure), zy); c.yazi(alt, &sure(m.sure), zy.sona()); } else { c.yazi(alt, "Canlı yayın", zy); }
             });
         }
         // ---------- canlı ekran: DWM bizim karemizin üstüne basar, şerit açılmadan gösterilmez
-        if kaynak.is_some() && oa > 0.0 {
+        if self.canli_var && oa > 0.0 {
             let yer = kutu(c.alan.x + 18.0, 102.0, EN - 36.0, VIDEO - 10.0);
             let g = if oa > 0.9 && self.acik { self.canli.ciz::<Parca>(c, yer, 1.0, |v| &mut v.canli) } else { self.canli.birak(); None };
             if g.is_none() { video::yer_tutucu(c, yer, "Canlı görüntü", oa) }

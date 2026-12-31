@@ -400,7 +400,7 @@ impl Kabuk {
             }
             Komut::PanelKapat => self.panel_kapat(false),
             Komut::GorevCubugu(g) => self.cubuk(g),
-            Komut::Cik => dongu::cik(),
+            Komut::Cik => { crate::masaustu::kapanirken(); dongu::cik() }
         }
     }
     fn ayar_degisti(&mut self) {

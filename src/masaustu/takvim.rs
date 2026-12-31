@@ -33,6 +33,20 @@ fn duser(n: &Not, g: i64) -> Option<i64> {
 }
 /// ISO hafta numarası: haftanın perşembesi hangi yıldaysa o yılın haftasıdır.
 fn hafta_no(g: i64) -> i64 { let p = g - (g + 3).rem_euclid(7) + 3; (p - veri::gune(veri::gunden(p).0, 1, 1)) / 7 + 1 }
+/// Her yıl aynı güne düşen resmî tatiller (ay, gün, ad).
+const SABIT: [(u32, u32, &str); 7] = [(1, 1, "Yılbaşı"), (4, 23, "Ulusal Egemenlik ve Çocuk Bayramı"), (5, 1, "Emek ve Dayanışma Günü"), (5, 19, "Atatürk'ü Anma, Gençlik ve Spor Bayramı"), (7, 15, "Demokrasi ve Millî Birlik Günü"), (8, 30, "Zafer Bayramı"), (10, 29, "Cumhuriyet Bayramı")];
+/// Dinî bayramların ilk günü: (yıl, Ramazan Bayramı, Kurban Bayramı). Diyanet'in açıkladığı takvimden.
+// shortcut: Diyanet 2028 ve sonrasını açıklamadı (kaynaklar bir gün oynuyor), o yıllarda yalnız sabit tatiller görünür; açıklanınca satır eklenir
+const DINI: [(i64, (i64, i64), (i64, i64)); 3] = [(2025, (3, 30), (6, 6)), (2026, (3, 20), (5, 27)), (2027, (3, 9), (5, 16))];
+/// O günün resmî tatili: (ad, tam gün mü). Arifeler ve 28 Ekim öğleden sonra tatildir.
+fn tatil(g: i64) -> Option<(String, bool)> {
+    let (y, m, d) = veri::gunden(g);
+    let sabit = SABIT.iter().find(|s| (s.0, s.1) == (m, d)).map(|s| (s.2.to_string(), true)).or(((m, d) == (10, 28)).then(|| ("Cumhuriyet Bayramı arifesi (öğleden sonra)".into(), false)));
+    let Some((_, r, k)) = DINI.iter().find(|x| x.0 == y) else { return sabit };
+    let dini = [("Ramazan Bayramı", veri::gune(y, r.0, r.1), 3), ("Kurban Bayramı", veri::gune(y, k.0, k.1), 4)].into_iter().find_map(|(ad, ilk, n)| match g - ilk { -1 => Some((format!("{ad} arifesi (öğleden sonra)"), false)), f if (0..n).contains(&f) => Some((format!("{ad}, {}. gün", f + 1), true)), _ => None });
+    // ikisi aynı güne düşebilir (19 Mayıs 2027)
+    match (sabit, dini) { (Some(s), Some(d)) => Some((format!("{} · {}", s.0, d.0), s.1 || d.1)), (s, d) => s.or(d) }
+}
 fn uzaklik(g: i64, b: i64) -> String { match g - b { 0 => "Bugün".into(), 1 => "Yarın".into(), -1 => "Dün".into(), f if f > 0 => format!("{f} gün sonra"), f => format!("{} gün önce", -f) } }
 
 impl Takvim {
@@ -62,14 +76,16 @@ impl Takvim {
             let g = bas - bosluk + i as i64;
             let k = kutu(a.x, a.y + (i / 7) as f32 * sh, a.w, sh).sutun(i % 7, 7, 0.0);
             let (bu_ay, n) = (ayi(g) == ay, l.iter().filter(|n| duser(n, g).is_some()).count());
-            let ad = format!("{}{}", veri::tarih_yazisi(g), match n { 0 => String::new(), n => format!(", {n} hatırlatıcı") });
+            let tt = tatil(g);
+            let ad = format!("{}{}{}", veri::tarih_yazisi(g), tt.as_ref().map_or(String::new(), |t| format!(", {}", t.0)), match n { 0 => String::new(), n => format!(", {n} hatırlatıcı") });
             let e = c.bolge_ayrinti(kimlik(("tg", g)), k, Imlec::El, false, &ad, Rol::Dugme);
             c.isaretli(g == sec);
             let cap = 36f32.min(k.w - 2.0).min(sh - 2.0); // küçük ekranda panel kısalır
             let d = k.ortala(cap, cap);
             if g == b { c.dolgu(d, 18.0, t.vurgu) } else if g == sec { c.dolgu(d, 18.0, t.secili) } else if e.uzerinde { c.dolgu(d, 18.0, t.uzeri) }
             if g == sec { c.cerceve(d.ic(-3.0), 21.0, t.vurgu.alfa(if g == b { 0.55 } else { 0.9 }), 1.5) }
-            let renk = if g == b { Tema::VURGU_YAZI } else if !bu_ay { t.soluk.alfa(0.38) } else if i % 7 >= 5 { t.soluk } else { t.yazi };
+            // resmî tatil (tam gün) uyarı renginde yazılır
+            let renk = if g == b { Tema::VURGU_YAZI } else if tt.as_ref().is_some_and(|t| t.1) { t.uyari.alfa(if bu_ay { 1.0 } else { 0.45 }) } else if !bu_ay { t.soluk.alfa(0.38) } else if i % 7 >= 5 { t.soluk } else { t.yazi };
             c.yazi(kutu(d.x, d.y - if n > 0 { 3.0 } else { 0.0 }, d.w, d.h), &veri::ayin_gunu(g).to_string(), yz(14.0).orta().kalin(if g == b || g == sec { 600 } else { 400 }).renk(renk));
             // en çok üç nokta: o günün hatırlatıcı sayısı
             let nokta = if g == b { Tema::VURGU_YAZI } else { t.vurgu }.alfa(if bu_ay { 1.0 } else { 0.4 });
@@ -92,6 +108,7 @@ impl Takvim {
         let u = uzaklik(sec, b);
         let yu = yz(12.0).kalin(600).orta().renk(if sec == b { Tema::VURGU_YAZI } else { t.yazi });
         c.dolgu(r.sol(olc(&u, yu).0 + 20.0), 12.0, if sec == b { t.vurgu } else { t.kart }); c.yazi(kutu(r.x - olc(&u, yu).0 - 20.0, r.y, olc(&u, yu).0 + 20.0, r.h), &u, yu);
+        if let Some((ad, tam)) = tatil(sec) { let y = yz(13.0).kalin(600).renk(if tam { t.uyari } else { t.soluk }).sar(17.0); let h = olc_sarili(&ad, y, a.w); c.yazi(a.ust(h), &ad, y.ustte()); a.ust(10.0); }
         // geçmiş güne hatırlatıcı kurulmaz
         if sec >= b {
             let d = a.alt(38.0); a.alt(12.0);
@@ -173,6 +190,11 @@ impl Gorunum for Takvim {
     assert_eq!(duser(&n(b, 0), b), Some(615)); assert_eq!(duser(&n(b, 0), b + 1), None); assert_eq!(duser(&Not::default(), b), None);
     assert!(duser(&n(b, 1), b + 40).is_some() && duser(&n(b, 1), b - 1).is_none());
     assert!(duser(&n(b, 2), b + 14).is_some() && duser(&n(b, 2), b + 13).is_none() && duser(&n(b, 2), b - 7).is_none());
+    // resmî tatiller: sabitler her yıl, dinî bayramlar açıklanan yıllarda; arife yarım gündür
+    let t = |y, m, d| tatil(g(y, m, d));
+    assert_eq!(t(2031, 10, 29), Some(("Cumhuriyet Bayramı".into(), true))); assert_eq!(t(2027, 10, 28).map(|x| x.1), Some(false)); assert_eq!(t(2027, 1, 1).unwrap().0, "Yılbaşı"); assert_eq!(t(2027, 1, 2), None);
+    assert_eq!(t(2027, 3, 8).unwrap(), ("Ramazan Bayramı arifesi (öğleden sonra)".into(), false)); assert_eq!(t(2027, 3, 9).unwrap().0, "Ramazan Bayramı, 1. gün"); assert_eq!(t(2027, 3, 11).unwrap().0, "Ramazan Bayramı, 3. gün"); assert_eq!(t(2027, 3, 12), None);
+    assert_eq!(t(2027, 5, 15).map(|x| x.1), Some(false)); assert_eq!(t(2027, 5, 19).unwrap().0, "Atatürk'ü Anma, Gençlik ve Spor Bayramı · Kurban Bayramı, 4. gün"); assert_eq!(t(2027, 5, 20), None); assert_eq!(t(2026, 5, 27).unwrap().0, "Kurban Bayramı, 1. gün"); assert_eq!(t(2025, 3, 30).unwrap().0, "Ramazan Bayramı, 1. gün"); assert_eq!(t(2029, 3, 9), None);
     // ay değişince gün korunur, kısa ayda son güne iner
     let mut t = Takvim::default(); t.ay_git(ayi(g(2027, 2, 1)), g(2027, 1, 31)); assert_eq!(t.sec, g(2027, 2, 28)); t.ay_git(ayi(g(2028, 2, 1)), g(2027, 1, 31)); assert_eq!(t.sec, g(2028, 2, 29));
 }

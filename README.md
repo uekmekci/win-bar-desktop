@@ -52,7 +52,7 @@ You can run the same check on your own PC: `WinBarDesktop.exe --tani` writes the
 - **Window previews** – hover over a running app to see its windows side by side; browser and File Explorer tabs are listed by name.
 - **Launcher** – one box that finds apps, files and Windows settings and does sums. Pinned apps, groups, recent files, and a strip of letters that jumps through the full list. Ctrl+Alt+Space opens it from anywhere.
 - **Control center** – Wi-Fi networks, Bluetooth devices, volume per output and per app, brightness of built-in and external screens, power mode, night light, media.
-- **Desktop** – six clock designs in three sizes, and a weather card with a live sky, hourly values and a 14-day forecast. Under it, notes with reminders (once, every day or every week) and a calendar that marks the days they fall on.
+- **Desktop** – six clock designs in three sizes, and a weather card with a live sky, hourly values and a 14-day forecast. Under it, notes with reminders (once, every day or every week) and a calendar that marks the days they fall on and the public holidays of Türkiye.
 
   ![Clock designs](docs/clocks.png)
 
@@ -62,7 +62,7 @@ You can run the same check on your own PC: `WinBarDesktop.exe --tani` writes the
 - **Wallpapers** – twenty of our own, drawn by the program at the size of your screen: hills, dunes, waves, soft lights and rings.
 
   ![Wallpapers](docs/wallpapers.png)
-- **Now playing** – while something plays, a slim strip at the top edge shows the track. Hover over it and a video plays in a small screen; pin that screen and it floats over your work. The strip itself can be pinned too: it floats above full-size windows without taking any room from them.
+- **Now playing** – while something plays, a slim strip at the top edge shows the track. When the player's window is in view, hovering shows the video in a small screen. The pin button floats the player's own window, small and always on top, over your work, even if it was minimized; unpin and it goes back where it was. The strip itself can be pinned too: it floats above full-size windows without taking any room from them.
 - **File manager** – tabs, two panes (F6), preview for pictures, text, audio, video and PDF, search by name in the folder and everything under it as you type (or by content), list and four icon sizes (Ctrl+wheel), undo and redo, zip, batch rename, network places, a built-in FTP / FTPS client, and the commands of your shell extensions. It can open folders in place of File Explorer (Ayarlar → Sistem, off by default).
 - **Calculator** – made for the keyboard, with history, unit conversion and exact decimals.
 - **Screenshot tool** (PrtScn) – select an area or a window, draw, cover private parts, number the steps, take the text out of the picture, then copy, save or pin it on top of the screen.
