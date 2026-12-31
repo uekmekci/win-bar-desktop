@@ -140,8 +140,8 @@ if ($bolum -match 'kullan') {
     $si = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'; function Simge3 { "$((Get-ItemProperty $si -ErrorAction SilentlyContinue).'3')" }
     Tikla 'Ayarlar' 'Ayar ara'; [U]::Metin('wallpaper'); Bekle 600; Tikla 'Ayarlar' 'Okyanus'
     Olsun 'duvar kâğıdı bizimki oldu' 20 { "$((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" -match 'duvar\\kagit-9-\d+x\d+\.png$' }; Bekle 1500; Resim 'duvar kagidi'
-    [U]::Tus('ctrl+a'); [U]::Metin('klasörler'); Bekle 600; Tikla 'Ayarlar' 'Mavi'; Olsun 'klasör simgesi Windows''a verildi' 10 { (Simge3) -match 'klasor-3-.*\.ico$' -and (Test-Path (Simge3)) }
-    Tikla 'Ayarlar' 'Windows'; Olsun 'klasör simgesi geri alındı' 10 { -not (Simge3) }; [U]::Tus('esc'); Bekle 400
+    Tikla 'Ayarlar' 'Ayar ara'; [U]::Tus('ctrl+a'); [U]::Metin('klasörler'); Bekle 600; Olsun 'arama klasör ayarını getirdi' 3 { [U]::OgeVar('Ayarlar', 'Kâğıtlı') }; Tikla 'Ayarlar' 'Kâğıtlı'; Bekle 1500; Resim 'klasor simgesi'; Olsun 'klasör simgesi Windows''a verildi' 10 { (Simge3) -match 'klasor-2-.*\.ico,0$' -and (Test-Path ((Simge3) -replace ',0$', '')) }
+    Tikla 'Ayarlar' 'Windows'; Olsun 'klasör simgesi geri alındı' 10 { -not (Simge3) }; Tikla 'Ayarlar' 'Ayar ara'; [U]::Tus('esc'); Bekle 400
     Tikla $BAR 'Uygulamalar'; Olsun 'başlatıcı açıldı' 3 { Acik 'Başlatıcı' }; [U]::Tus('esc'); Olsun 'başlatıcı kapandı' 3 { -not (Acik 'Başlatıcı') }
     Odak-Doner 'Ayarlar arkada açıkken'; $a = [U]::Bul('Ayarlar'); if ($a) { [void][U]::SetForegroundWindow($a.h); Bekle 500 }
     # bembeyaz duvar kâğıdı: saydam barın yazıları okunur kalmalı
